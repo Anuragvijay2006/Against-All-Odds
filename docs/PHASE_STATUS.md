@@ -1,0 +1,26 @@
+# CVI Phase Status & Team Coordination
+
+> Update this file in your PR whenever you start or finish a phase so both teammates (and their Antigravity agents) stay aligned.
+
+## Phase Tracker
+
+| Phase | Scope | Owner | Branch | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Phase 0** | Monorepo, PostgreSQL/SQLite models, Auth & Privacy, i18n, Jaipur Ward Seed | Initial Setup | `main` | **Done** |
+| **Phase 1** | Mobile Citizen Shell (5 home screens), IndexedDB offline drafts/sync, GPS & scanner fallbacks | Unassigned | `feat/phase1-citizen-offline` | Planned |
+| **Phase 2** | 5s Problem Scanner + 4-step Voice Flow (ASR, TTS complaint-only, urgent safety alerts, receipt) | Unassigned | `feat/phase2-voice-scanner` | Planned |
+| **Phase 3** | Authenticity check, face/plate blurring, duplicate merging (retain IDs), R/O/G density | Unassigned | `feat/phase3-authenticity-triage` | Planned |
+| **Phase 4** | Dual Interactive Civic Map (Citizen approx/voice vs. Authority exact/heatmap/clusters) | Unassigned | `feat/phase4-civic-map` | Planned |
+| **Phase 5** | Authority Dashboard, Visual Analytics, `Submitted -> Resolved` workflow, resolution photos | Unassigned | `feat/phase5-authority-dashboard` | Planned |
+| **Phase 6** | Automated Resolution-Feedback Calls + Seasonal/Weather Predictive Failure Engine | Unassigned | `feat/phase6-calls-prediction` | Planned |
+| **Phase 7** | Citizen Rewards Profile (points, history, milestones), accessibility & E2E verification | Unassigned | `feat/phase7-rewards-qa` | Planned |
+
+## Current Active API Endpoints (Do Not Break)
+- `GET /health`
+- `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `PATCH /api/v1/auth/preferences`
+- `GET /api/v1/i18n/languages`, `GET /api/v1/i18n/bundle/{lang_code}`
+- `GET /api/v1/wards`, `GET /api/v1/complaints` (role-aware PII/GPS masking), `GET /api/v1/alerts/predictive`, `GET /api/v1/rewards/me`, `GET /api/v1/analytics/summary`
+
+## Suggested Two-Person Parallel Split
+- **Track A (Citizen & Voice/Offline):** Phases 1, 2, 7 (`apps/web/src/app/(citizen)/`, `apps/api/app/routers/voice.py`)
+- **Track B (Map, Authority & Prediction):** Phases 3, 4, 5, 6 (`apps/web/src/app/authority/`, `apps/api/app/routers/authority.py`, `apps/api/app/services/predictor.py`)

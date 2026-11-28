@@ -8,6 +8,21 @@ export interface LanguageMeta {
   speech_locale: string;
 }
 
+export interface CitizenShellStrings {
+  online: string;
+  offline: string;
+  drafts_pending: string;
+  sync_now: string;
+  syncing: string;
+  save_offline: string;
+  submit_now: string;
+  retry_gps: string;
+  manual_pin: string;
+  upload_photo: string;
+  manual_category: string;
+  saved_offline_notice: string;
+}
+
 export interface I18nBundle {
   language: LanguageMeta;
   strings: {
@@ -32,6 +47,15 @@ export interface I18nBundle {
     };
     categories: Record<string, string>;
     statuses: Record<string, string>;
+    citizen_shell?: CitizenShellStrings;
+    rewards?: {
+      title: string;
+      points_label: string;
+      next_milestone: string;
+      milestones_title: string;
+      history_title: string;
+      leaderboard_title: string;
+    };
   };
 }
 
@@ -56,8 +80,24 @@ export interface Ward {
   population: number;
 }
 
+export interface ComplaintHistoryItem {
+  id: string;
+  old_status: string | null;
+  new_status: string;
+  note: string | null;
+  created_at: string;
+}
+
+export interface ComplaintMediaItem {
+  id: string;
+  media_type: string;
+  url: string;
+  created_at: string;
+}
+
 export interface ComplaintItem {
   id: string;
+  client_draft_id?: string | null;
   ward_id: string;
   parent_cluster_id: string | null;
   category: string;
@@ -67,6 +107,8 @@ export interface ComplaintItem {
   language_code: string;
   regional_complaint_text: string;
   safety_precautions: string[];
+  location_source?: string;
+  scanner_mode?: string;
   is_own_complaint: boolean;
   lat: number;
   lng: number;
@@ -75,6 +117,10 @@ export interface ComplaintItem {
   authenticity_score?: number;
   assigned_department?: string;
   created_at: string;
+  updated_at?: string;
+  history?: ComplaintHistoryItem[];
+  media_count?: number;
+  media?: ComplaintMediaItem[];
 }
 
 export interface PredictiveAlert {
@@ -85,6 +131,143 @@ export interface PredictiveAlert {
   failure_chain: string[];
   weather_trigger: string | null;
   confidence: number;
+}
+
+export type LocationSource = "gps" | "manual_pin" | "ward_centroid" | "gps_fallback";
+export type ScannerMode =
+  | "five_second_scan"
+  | "camera_scan"
+  | "photo_upload"
+  | "manual_category"
+  | "scanner_fallback";
+
+export interface SafetyAlert {
+  is_urgent: boolean;
+  prefix: string;
+  precautions: string[];
+}
+
+export interface ScannerAnalyzeResponse {
+  detected_category: string;
+  detected_category_label: string;
+  detected_state: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  confidence: number;
+  frames_analyzed: number;
+  scan_duration_ms: number;
+  damage_origin_hypothesis: string | null;
+  safety_alert: SafetyAlert;
+  fallback_recommended: boolean;
+  fallback_prompt: string | null;
+}
+
+export interface VoiceTranscribeResponse {
+  language_code: string;
+  speech_locale: string;
+  noise_detected: boolean;
+  noise_fallback_prompt: string | null;
+  raw_transcript: string;
+  corrected_transcript: string;
+  detected_category: string;
+  detected_category_label: string;
+  detected_state: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  regional_complaint_text: string;
+  tts_complaint_only_text: string;
+  english_translation: string;
+  confirm_prompt: string;
+  ready_to_submit_prompt: string;
+  damage_origin_hypothesis: string | null;
+  safety_alert: SafetyAlert;
+  sla_hours: number;
+}
+
+export interface VoiceTtsResponse {
+  language_code: string;
+  speech_locale: string;
+  complaint_only_text: string;
+  tts_mode: "complaint_only";
+  audio_provider: string;
+}
+
+export interface VoiceReceipt {
+  receipt_number: string;
+  complaint_id: string;
+  submitted_at: string;
+  ward_id: string;
+  ward_name: string;
+  category: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  status: string;
+  priority_score: number;
+  assigned_department: string;
+  estimated_sla_hours: number;
+  tts_complaint_only_text: string;
+  speech_locale: string;
+  points_awarded: number;
+  total_reward_points: number;
+  safety_alert: SafetyAlert;
+}
+
+export interface VoiceSubmitPayload {
+  client_draft_id?: string | null;
+  ward_id: string | null;
+  category: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  lat: number | null;
+  lng: number | null;
+  location_source: LocationSource;
+  scanner_mode: ScannerMode;
+  landmarks_text: string;
+  language_code: string;
+  raw_transcript?: string | null;
+  corrected_transcript?: string | null;
+  regional_complaint_text: string;
+  damage_origin_hypothesis?: string | null;
+  frames?: string[];
+  raw_audio_ref?: string | null;
+}
+
+export interface ComplaintDraftPayload {
+  client_draft_id: string;
+  ward_id: string | null;
+  category: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  lat: number | null;
+  lng: number | null;
+  location_source: LocationSource;
+  scanner_mode: ScannerMode;
+  landmarks_text: string;
+  language_code: string;
+  regional_complaint_text: string;
+  raw_transcript?: string | null;
+  corrected_transcript?: string | null;
+  damage_origin_hypothesis?: string | null;
+  media_data_url?: string | null;
+  created_offline_at: string;
+}
+
+export interface SyncResultItem {
+  client_draft_id: string | null;
+  complaint_id: string;
+  status: string;
+  sync_status: "synced" | "duplicate_skipped";
+  ward_id: string;
+  assigned_department: string | null;
+  created_at: string;
+}
+
+export interface SyncResponse {
+  synced_count: number;
+  deduplicated_count: number;
+  total_processed: number;
+  reward_points: number;
+  results: SyncResultItem[];
+}
+
+export interface NearestWardResult {
+  nearest_ward: Ward & { distance_km: number };
+  alternatives: (Ward & { distance_km: number })[];
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -129,6 +312,12 @@ export async function fetchWards() {
   return apiFetch<{ wards: Ward[] }>("/api/v1/wards");
 }
 
+export async function fetchNearestWard(lat: number, lng: number) {
+  return apiFetch<NearestWardResult>(
+    `/api/v1/wards/nearest?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`
+  );
+}
+
 export async function fetchComplaints(token: string) {
   return apiFetch<{ role: string; count: number; complaints: ComplaintItem[] }>(
     "/api/v1/complaints",
@@ -136,6 +325,150 @@ export async function fetchComplaints(token: string) {
   );
 }
 
+export async function fetchComplaintDetail(token: string, complaintId: string) {
+  return apiFetch<{ complaint: ComplaintItem }>(
+    `/api/v1/complaints/${encodeURIComponent(complaintId)}`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+}
+
+export async function submitComplaint(token: string, payload: ComplaintDraftPayload) {
+  return apiFetch<{ deduplicated: boolean; complaint: ComplaintItem }>(
+    "/api/v1/complaints",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function syncOfflineDrafts(token: string, drafts: ComplaintDraftPayload[]) {
+  return apiFetch<SyncResponse>("/api/v1/complaints/sync", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ drafts }),
+  });
+}
+
+export interface RewardMilestone {
+  id: string;
+  name: string;
+  target_points: number;
+  badge: string;
+  perk: string;
+  unlocked: boolean;
+}
+
+export interface RewardHistoryEntry {
+  id: string;
+  complaint_id: string | null;
+  points_delta: number;
+  reason: string;
+  milestone_unlocked: string | null;
+  created_at: string;
+}
+
+export interface WardLeaderboardEntry {
+  rank: number;
+  display_name: string;
+  ward_id: string | null;
+  reward_points: number;
+  tier_name: string;
+  is_current_user: boolean;
+}
+
+export interface RewardsProfileResponse {
+  user: {
+    id: string;
+    full_name: string;
+    ward_id: string | null;
+    preferred_language: string;
+  };
+  total_points: number;
+  current_tier: RewardMilestone;
+  next_milestone: RewardMilestone | null;
+  progress_pct: number;
+  points_to_next: number;
+  milestones: RewardMilestone[];
+  stats: {
+    total_reports: number;
+    resolved_reports: number;
+    ledger_events: number;
+    rank: number;
+    total_citizens: number;
+  };
+  history: RewardHistoryEntry[];
+  leaderboard: WardLeaderboardEntry[];
+}
+
 export async function fetchPredictiveAlerts() {
   return apiFetch<{ alerts: PredictiveAlert[] }>("/api/v1/alerts/predictive");
+}
+
+export async function fetchRewardsProfile(token: string) {
+  return apiFetch<RewardsProfileResponse>("/api/v1/rewards/profile", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function analyzeScannerFrames(
+  token: string,
+  payload: {
+    frames: string[];
+    hint_category?: string | null;
+    language_code: string;
+    scan_duration_ms?: number;
+  }
+) {
+  return apiFetch<ScannerAnalyzeResponse>("/api/v1/scanner/analyze", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function transcribeVoice(
+  token: string,
+  payload: {
+    raw_transcript?: string | null;
+    audio_base64?: string | null;
+    language_code: string;
+    scanner_category?: string | null;
+    scanner_severity?: string | null;
+    landmarks_text?: string | null;
+    noise_level_db?: number | null;
+  }
+) {
+  return apiFetch<VoiceTranscribeResponse>("/api/v1/voice/transcribe", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchComplaintOnlyTts(
+  token: string,
+  complaint_text: string,
+  language_code: string
+) {
+  return apiFetch<VoiceTtsResponse>("/api/v1/voice/tts-preview", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ complaint_text, language_code }),
+  });
+}
+
+export async function submitVoiceComplaint(
+  token: string,
+  payload: VoiceSubmitPayload
+) {
+  return apiFetch<{ receipt: VoiceReceipt; complaint: ComplaintItem }>(
+    "/api/v1/voice/submit",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    }
+  );
 }

@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: cvi-postgres
+    environment:
+      POSTGRES_USER: cvi
+      POSTGRES_PASSWORD: cvi_dev_password
+      POSTGRES_DB: cvi_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - cvi_pgdata:/var/lib/postgresql/data
+      - ./infra/db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+
+  redis:
+    image: redis:7-alpine
+    container_name: cvi-redis
+    ports:
+      - "6379:6379"
+
+volumes:
+  cvi_pgdata:

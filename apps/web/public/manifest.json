@@ -1,0 +1,9 @@
+{
+  "name": "Civic Voice Intelligence (CVI)",
+  "short_name": "CVI",
+  "description": "AI-Powered Civic Reporting and Predictive Infrastructure Intelligence",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0d9488"
+}

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -56,9 +56,13 @@ class InfrastructureAsset(Base):
 
 class Complaint(Base):
     __tablename__ = "complaints"
+    __table_args__ = (
+        UniqueConstraint("citizen_id", "client_draft_id", name="uq_complaints_citizen_draft"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     citizen_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    client_draft_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
     parent_cluster_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     ward_id: Mapped[str] = mapped_column(String(32), ForeignKey("wards.id"), nullable=False)
     category: Mapped[str] = mapped_column(String(48), nullable=False)
@@ -70,6 +74,8 @@ class Complaint(Base):
     exact_lng: Mapped[float] = mapped_column(Float, nullable=False)
     approx_lat: Mapped[float] = mapped_column(Float, nullable=False)
     approx_lng: Mapped[float] = mapped_column(Float, nullable=False)
+    location_source: Mapped[str] = mapped_column(String(32), nullable=False, default="gps")
+    scanner_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="camera_scan")
     landmarks_text: Mapped[str | None] = mapped_column(String(240), nullable=True)
 
     language_code: Mapped[str] = mapped_column(String(16), nullable=False, default="hi")

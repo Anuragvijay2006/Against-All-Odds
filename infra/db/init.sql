@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS infrastructure_assets (
 CREATE TABLE IF NOT EXISTS complaints (
     id VARCHAR(32) PRIMARY KEY,
     citizen_id UUID NOT NULL REFERENCES users(id),
+    client_draft_id VARCHAR(128),
     parent_cluster_id VARCHAR(32),
     ward_id VARCHAR(32) NOT NULL REFERENCES wards(id),
     category VARCHAR(48) NOT NULL,
@@ -55,6 +56,8 @@ CREATE TABLE IF NOT EXISTS complaints (
     exact_lng DOUBLE PRECISION NOT NULL,
     approx_lat DOUBLE PRECISION NOT NULL,
     approx_lng DOUBLE PRECISION NOT NULL,
+    location_source VARCHAR(32) NOT NULL DEFAULT 'gps',
+    scanner_mode VARCHAR(32) NOT NULL DEFAULT 'camera_scan',
     geom GEOGRAPHY(Point, 4326),
     landmarks_text VARCHAR(240),
     language_code VARCHAR(16) NOT NULL,
@@ -70,7 +73,8 @@ CREATE TABLE IF NOT EXISTS complaints (
     assigned_officer_id UUID REFERENCES users(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    resolved_at TIMESTAMPTZ
+    resolved_at TIMESTAMPTZ,
+    CONSTRAINT uq_complaints_citizen_draft UNIQUE (citizen_id, client_draft_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_complaints_geom ON complaints USING GIST (geom);

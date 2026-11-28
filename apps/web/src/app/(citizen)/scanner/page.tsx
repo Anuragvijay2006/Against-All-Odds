@@ -1,18 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  Camera,
+  ArrowRight,
   CheckCircle2,
   Compass,
   MapPin,
   RefreshCw,
   Send,
-  Upload,
   WifiOff,
 } from "lucide-react";
+import {
+  FiveSecondScanner,
+  ScanCaptureResult,
+} from "@/components/FiveSecondScanner";
 import {
   LocationSource,
   ScannerMode,
@@ -32,6 +36,7 @@ const SEVERITIES: Array<{
 ];
 
 export default function ProblemScannerScreen() {
+  const router = useRouter();
   const {
     bundle,
     langCode,
@@ -43,45 +48,47 @@ export default function ProblemScannerScreen() {
     submitOrQueueComplaint,
   } = useCitizen();
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+  const [scannerMode, setScannerMode] = useState<ScannerMode>(
+    voiceNote?.scannerMode || "five_second_scan"
+  );
+  const [frames, setFrames] = useState<string[]>(voiceNote?.frames || []);
+  const [detectedState, setDetectedState] = useState<string>(
+    voiceNote?.detectedState || ""
+  );
+  const [damageHypothesis, setDamageHypothesis] = useState<string | null>(
+    voiceNote?.damageOriginHypothesis || null
+  );
+  const [safetyAlert, setSafetyAlert] = useState(voiceNote?.safetyAlert);
 
-  // Scanner state + fallback
-  const [cameraActive, setCameraActive] = useState(false);
-  const [scannerFallbackOpen, setScannerFallbackOpen] = useState(false);
-  const [scannerStatusMsg, setScannerStatusMsg] = useState<string | null>(null);
-  const [scannerMode, setScannerMode] = useState<ScannerMode>("manual_category");
-  const [mediaDataUrl, setMediaDataUrl] = useState<string | null>(null);
-
-  // Complaint fields
   const [category, setCategory] = useState(
     voiceNote?.suggestedCategory || "damaged_road"
   );
-  const [severity, setSeverity] = useState<"low" | "moderate" | "high" | "critical">(
-    "moderate"
-  );
+  const [severity, setSeverity] = useState<
+    "low" | "moderate" | "high" | "critical"
+  >(voiceNote?.severity || "moderate");
   const [description, setDescription] = useState(voiceNote?.transcript || "");
-  const [landmarksText, setLandmarksText] = useState("");
+  const [landmarksText, setLandmarksText] = useState(
+    voiceNote?.landmarksText || ""
+  );
 
   // GPS state + fallback
   const [selectedWardId, setSelectedWardId] = useState(
-    user?.ward_id || "WARD-JPR-14"
+    voiceNote?.wardId || user?.ward_id || "WARD-JPR-14"
   );
-  const [lat, setLat] = useState<number | null>(null);
-  const [lng, setLng] = useState<number | null>(null);
+  const [lat, setLat] = useState<number | null>(voiceNote?.lat ?? null);
+  const [lng, setLng] = useState<number | null>(voiceNote?.lng ?? null);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
-  const [locationSource, setLocationSource] =
-    useState<LocationSource>("ward_centroid");
+  const [locationSource, setLocationSource] = useState<LocationSource>(
+    voiceNote?.locationSource || "ward_centroid"
+  );
   const [gpsStatusMsg, setGpsStatusMsg] = useState<string | null>(null);
   const [gpsFallbackOpen, setGpsFallbackOpen] = useState(false);
   const [detectingGps, setDetectingGps] = useState(false);
 
-  // Submit state
   const [submitting, setSubmitting] = useState(false);
   const [resultBanner, setResultBanner] = useState<{
     mode: "synced" | "queued";
     message: string;
-    complaintId?: string;
   } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -96,22 +103,18 @@ export default function ProblemScannerScreen() {
     infrastructure_damage: "Infrastructure Damage",
   };
 
-  const stopCamera = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    setCameraActive(false);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      stopCamera();
-    };
-  }, [stopCamera]);
-
   const selectedWard =
     wards.find((w) => w.id === selectedWardId) || wards[0] || null;
+
+  const handleScanComplete = useCallback((result: ScanCaptureResult) => {
+    setFrames(result.frames);
+    setScannerMode(result.scannerMode);
+    setCategory(result.analysis.detected_category);
+    setSeverity(result.analysis.severity);
+    setDetectedState(result.analysis.detected_state);
+    setDamageHypothesis(result.analysis.damage_origin_hypothesis);
+    setSafetyAlert(result.analysis.safety_alert);
+  }, []);
 
   const detectGps = useCallback(async () => {
     if (typeof window === "undefined" || !("geolocation" in navigator)) {
@@ -119,7 +122,7 @@ export default function ProblemScannerScreen() {
       setLocationSource("ward_centroid");
       setGpsStatusMsg(
         voiceStrings?.gps_fallback ||
-          "Geolocation unavailable. Please select a ward or drop a manual pin."
+          "Geolocation unavailable. Select a ward or drop a manual pin."
       );
       return;
     }
@@ -180,97 +183,11 @@ export default function ProblemScannerScreen() {
     );
   }, [isOffline, wards, voiceStrings?.gps_fallback]);
 
-  async function startCameraScan() {
-    setScannerStatusMsg(null);
-    if (
-      typeof navigator === "undefined" ||
-      !navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia
-    ) {
-      setScannerFallbackOpen(true);
-      setScannerMode("scanner_fallback");
-      setScannerStatusMsg(
-        voiceStrings?.scanner_fallback ||
-          "Camera unavailable on this device. Upload a photo or choose a category manually."
-      );
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setCameraActive(true);
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-    } catch {
-      setScannerFallbackOpen(true);
-      setScannerMode("scanner_fallback");
-      setScannerStatusMsg(
-        voiceStrings?.scanner_fallback ||
-          "Camera permission denied or unavailable. Use photo upload or manual category."
-      );
-    }
-  }
-
-  function captureCameraFrame() {
-    const video = videoRef.current;
-    if (!video) return;
-    const canvas = document.createElement("canvas");
-    const width = 480;
-    const height = video.videoHeight
-      ? Math.round((video.videoHeight / video.videoWidth) * width)
-      : 320;
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      ctx.drawImage(video, 0, 0, width, height);
-      setMediaDataUrl(canvas.toDataURL("image/jpeg", 0.72));
-      setScannerMode("camera_scan");
-      setScannerFallbackOpen(false);
-      setScannerStatusMsg("Captured 5s scanner snapshot.");
-    }
-    stopCamera();
-  }
-
-  function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const maxW = 640;
-        const scale = Math.min(1, maxW / img.width);
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          setMediaDataUrl(canvas.toDataURL("image/jpeg", 0.72));
-          setScannerMode("photo_upload");
-          setScannerStatusMsg(`Uploaded photo: ${file.name}`);
-        }
-      };
-      if (typeof reader.result === "string") {
-        img.src = reader.result;
-      }
-    };
-    reader.readAsDataURL(file);
-  }
-
   function handlePinDrop(e: React.MouseEvent<HTMLDivElement>) {
     if (!selectedWard) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const xRatio = (e.clientX - rect.left) / rect.width - 0.5;
     const yRatio = (e.clientY - rect.top) / rect.height - 0.5;
-    // ±0.015 deg (~1.5 km) interactive box around selected ward center
     const pinLat = Number((selectedWard.center_lat - yRatio * 0.03).toFixed(6));
     const pinLng = Number((selectedWard.center_lng + xRatio * 0.03).toFixed(6));
     setLat(pinLat);
@@ -281,12 +198,32 @@ export default function ProblemScannerScreen() {
     );
   }
 
+  function handoffToVoiceFlow() {
+    setVoiceNote({
+      transcript: description.trim(),
+      languageCode: langCode,
+      suggestedCategory: category,
+      severity,
+      detectedState,
+      frames,
+      scannerMode,
+      damageOriginHypothesis: damageHypothesis,
+      safetyAlert,
+      wardId: selectedWardId,
+      lat,
+      lng,
+      locationSource,
+      landmarksText: landmarksText.trim(),
+    });
+    router.push("/voice");
+  }
+
   async function handleSave(forceOffline: boolean) {
     setFormError(null);
     setResultBanner(null);
 
     if (description.trim().length < 4) {
-      setFormError("Please enter at least a brief 4+ character description.");
+      setFormError("Please enter at least a brief 4+ character description or use the 4-Step Voice Flow.");
       return;
     }
 
@@ -305,7 +242,9 @@ export default function ProblemScannerScreen() {
         language_code: langCode,
         regional_complaint_text: description.trim(),
         raw_transcript: voiceNote?.transcript || description.trim(),
-        media_data_url: mediaDataUrl,
+        corrected_transcript: description.trim(),
+        damage_origin_hypothesis: damageHypothesis,
+        media_data_url: frames[0] || null,
       };
 
       const res = await submitOrQueueComplaint(payload, forceOffline);
@@ -321,7 +260,6 @@ export default function ProblemScannerScreen() {
       } else {
         setResultBanner({
           mode: "synced",
-          complaintId: res.complaint?.id,
           message: `Report ${res.complaint?.id || ""} submitted & routed to ${
             res.complaint?.assigned_department || "department"
           }.`,
@@ -329,7 +267,7 @@ export default function ProblemScannerScreen() {
       }
       setDescription("");
       setLandmarksText("");
-      setMediaDataUrl(null);
+      setFrames([]);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Failed to save draft.");
     } finally {
@@ -339,21 +277,19 @@ export default function ProblemScannerScreen() {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
       <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
         <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
-          Screen 2 • Camera, GPS &amp; Offline Fallbacks
+          Screen 2 • 5s AI Problem Scanner + Fallbacks
         </span>
         <h2 className="mt-0.5 text-lg font-bold text-slate-900">
           {bundle?.strings.home.problem_scanner || "Problem Scanner"}
         </h2>
         <p className="mt-1 text-xs text-slate-700">
-          Works seamlessly with live camera + GPS, or falls back to photo upload, manual
-          category, manual ward pin, and IndexedDB offline drafts.
+          Run a 5-second camera sweep for instant issue + safety alert detection, or fall
+          back to photo upload, manual category, manual ward pin, and offline drafts.
         </p>
       </div>
 
-      {/* Submission Result Banner */}
       {resultBanner && (
         <div
           className={`rounded-2xl border p-4 text-xs ${
@@ -375,113 +311,32 @@ export default function ProblemScannerScreen() {
             </span>
           </div>
           <p className="mt-1">{resultBanner.message}</p>
-          <Link
-            href="/complaints"
-            className="mt-2 inline-block font-bold underline"
-          >
+          <Link href="/complaints" className="mt-2 inline-block font-bold underline">
             View in My Complaints →
           </Link>
         </div>
       )}
 
-      {/* 1. Problem Scanner + Scanner Fallback */}
+      {/* 1. 5s Problem Scanner + Fallbacks */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-900">
-            1. Visual Scan or Fallback
+            1. 5-Second Scanner or Fallback
           </h3>
           <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
             Mode: {scannerMode}
           </span>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {!cameraActive ? (
-            <button
-              type="button"
-              onClick={startCameraScan}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-            >
-              <Camera className="h-4 w-4" />
-              Open Camera Scanner
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={captureCameraFrame}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white"
-            >
-              <Camera className="h-4 w-4" />
-              Capture Snapshot
-            </button>
-          )}
+        <FiveSecondScanner
+          initialCategory={category}
+          onScanComplete={handleScanComplete}
+          onManualCategoryChange={(cat) => {
+            setCategory(cat);
+            setScannerMode("manual_category");
+          }}
+        />
 
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100">
-            <Upload className="h-4 w-4" />
-            {shellStrings?.upload_photo || "Upload Photo"}
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={handlePhotoUpload}
-              className="hidden"
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={() => {
-              stopCamera();
-              setScannerFallbackOpen((v) => !v);
-              setScannerMode("manual_category");
-            }}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            {shellStrings?.manual_category || "Manual Fallback"}
-          </button>
-        </div>
-
-        {cameraActive && (
-          <div className="overflow-hidden rounded-xl border border-slate-300 bg-black">
-            <video
-              ref={videoRef}
-              playsInline
-              muted
-              className="max-h-60 w-full object-cover"
-            />
-          </div>
-        )}
-
-        {(scannerFallbackOpen || scannerStatusMsg) && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            {scannerStatusMsg ||
-              voiceStrings?.scanner_fallback ||
-              "Camera scan unavailable. Choose a category manually or upload an image."}
-          </div>
-        )}
-
-        {mediaDataUrl && (
-          <div className="relative overflow-hidden rounded-xl border border-slate-200">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={mediaDataUrl}
-              alt="Captured civic issue preview"
-              className="max-h-48 w-full object-cover"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setMediaDataUrl(null);
-                setScannerMode("manual_category");
-              }}
-              className="absolute right-2 top-2 rounded-lg bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold text-white"
-            >
-              Remove Photo
-            </button>
-          </div>
-        )}
-
-        {/* Category & Severity */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label
@@ -583,7 +438,7 @@ export default function ProblemScannerScreen() {
             htmlFor="scanner-ward"
             className="block text-xs font-semibold text-slate-700"
           >
-            Jaipur Ward (Auto-matched or Manual Fallback)
+            Jaipur Ward
           </label>
           <select
             id="scanner-ward"
@@ -604,7 +459,6 @@ export default function ProblemScannerScreen() {
           </select>
         </div>
 
-        {/* Manual Pin Pad */}
         {gpsFallbackOpen && selectedWard && (
           <div className="space-y-2">
             <div className="text-xs font-semibold text-slate-600">
@@ -631,10 +485,6 @@ export default function ProblemScannerScreen() {
                   backgroundSize: "24px 24px",
                 }}
               />
-              <div className="absolute left-2 top-2 rounded bg-white/90 px-2 py-0.5 font-mono text-[10px] text-slate-700">
-                Center: {selectedWard.center_lat.toFixed(4)},{" "}
-                {selectedWard.center_lng.toFixed(4)}
-              </div>
               {lat !== null && lng !== null && (
                 <div
                   className="absolute -translate-x-1/2 -translate-y-1/2 text-rose-600"
@@ -667,7 +517,7 @@ export default function ProblemScannerScreen() {
             htmlFor="scanner-landmarks"
             className="block text-xs font-semibold text-slate-700"
           >
-            Nearby Landmark (Helps field crew even if GPS is weak)
+            Nearby Landmark
           </label>
           <input
             id="scanner-landmarks"
@@ -680,55 +530,60 @@ export default function ProblemScannerScreen() {
         </div>
       </section>
 
-      {/* 3. Issue Details & Offline-Safe Submission */}
+      {/* 3. Continue to 4-Step Voice Flow or Submit Directly */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
-        <h3 className="text-sm font-bold text-slate-900">
-          3. Issue Summary &amp; Offline-Safe Submit
-        </h3>
+        <button
+          type="button"
+          onClick={handoffToVoiceFlow}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800"
+        >
+          Continue to 4-Step Voice Flow (ASR + TTS Confirm)
+          <ArrowRight className="h-4 w-4" />
+        </button>
 
-        <textarea
-          rows={3}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Describe the civic issue in your preferred language..."
-          className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none"
-        />
-
-        {formError && (
-          <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>{formError}</span>
+        <div className="border-t border-slate-100 pt-3 space-y-2.5">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Or Quick Direct Submit / Offline Draft
           </div>
-        )}
+          <textarea
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Describe the civic issue..."
+            className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-sm text-slate-900"
+          />
 
-        <div className="flex flex-col gap-2 sm:flex-row">
-          {!isOffline && (
+          {formError && (
+            <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {!isOffline && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => handleSave(false)}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-teal-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-teal-700 disabled:opacity-60"
+              >
+                <Send className="h-4 w-4" />
+                {submitting
+                  ? "Submitting..."
+                  : shellStrings?.submit_now || "Submit Report"}
+              </button>
+            )}
             <button
               type="button"
               disabled={submitting}
-              onClick={() => handleSave(false)}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-teal-600 px-4 py-3 text-sm font-bold text-white hover:bg-teal-700 disabled:opacity-60"
+              onClick={() => handleSave(true)}
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-200"
             >
-              <Send className="h-4 w-4" />
-              {submitting
-                ? "Submitting..."
-                : shellStrings?.submit_now || "Submit Report"}
+              <RefreshCw className="h-4 w-4" />
+              {shellStrings?.save_offline || "Save Draft Offline"}
             </button>
-          )}
-
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => handleSave(true)}
-            className={`inline-flex flex-1 items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold disabled:opacity-60 ${
-              isOffline
-                ? "bg-amber-500 text-slate-950 hover:bg-amber-400"
-                : "border border-slate-300 bg-slate-100 text-slate-900 hover:bg-slate-200"
-            }`}
-          >
-            <RefreshCw className="h-4 w-4" />
-            {shellStrings?.save_offline || "Save Draft Offline"}
-          </button>
+          </div>
         </div>
       </section>
     </div>

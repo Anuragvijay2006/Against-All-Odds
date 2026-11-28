@@ -62,6 +62,21 @@ export interface VoiceHandoffNote {
   transcript: string;
   languageCode: string;
   suggestedCategory?: string;
+  severity?: "low" | "moderate" | "high" | "critical";
+  detectedState?: string;
+  frames?: string[];
+  scannerMode?: ComplaintDraftPayload["scanner_mode"];
+  damageOriginHypothesis?: string | null;
+  safetyAlert?: {
+    is_urgent: boolean;
+    prefix: string;
+    precautions: string[];
+  };
+  wardId?: string;
+  lat?: number | null;
+  lng?: number | null;
+  locationSource?: ComplaintDraftPayload["location_source"];
+  landmarksText?: string;
 }
 
 interface CitizenContextValue {
@@ -93,6 +108,7 @@ interface CitizenContextValue {
     payload: Omit<ComplaintDraftPayload, "client_draft_id" | "created_offline_at">,
     forceOffline?: boolean
   ) => Promise<{ mode: "synced" | "queued"; complaint?: ComplaintItem; draft?: OfflineDraftRecord }>;
+  applyServerPointsUpdate: (nextPoints: number) => Promise<void>;
   syncNow: () => Promise<void>;
   deleteDraft: (clientDraftId: string) => Promise<void>;
   clearSyncNotice: () => void;
@@ -442,6 +458,18 @@ export function CitizenProvider({ children }: { children: React.ReactNode }) {
     [reloadDrafts]
   );
 
+  const applyServerPointsUpdate = useCallback(
+    async (nextPoints: number) => {
+      if (user) {
+        const updated = { ...user, reward_points: nextPoints };
+        setUser(updated);
+        await saveBootstrapCache({ user: updated });
+      }
+      await refreshComplaints();
+    },
+    [user, refreshComplaints]
+  );
+
   const value = useMemo<CitizenContextValue>(
     () => ({
       token,
@@ -467,6 +495,7 @@ export function CitizenProvider({ children }: { children: React.ReactNode }) {
       refreshComplaints,
       enqueueOfflineDraft,
       submitOrQueueComplaint,
+      applyServerPointsUpdate,
       syncNow,
       deleteDraft,
       clearSyncNotice: () => setLastSyncNotice(null),
@@ -493,6 +522,7 @@ export function CitizenProvider({ children }: { children: React.ReactNode }) {
       refreshComplaints,
       enqueueOfflineDraft,
       submitOrQueueComplaint,
+      applyServerPointsUpdate,
       syncNow,
       deleteDraft,
     ]

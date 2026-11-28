@@ -127,10 +127,98 @@ export interface PredictiveAlert {
 
 export type LocationSource = "gps" | "manual_pin" | "ward_centroid" | "gps_fallback";
 export type ScannerMode =
+  | "five_second_scan"
   | "camera_scan"
   | "photo_upload"
   | "manual_category"
   | "scanner_fallback";
+
+export interface SafetyAlert {
+  is_urgent: boolean;
+  prefix: string;
+  precautions: string[];
+}
+
+export interface ScannerAnalyzeResponse {
+  detected_category: string;
+  detected_category_label: string;
+  detected_state: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  confidence: number;
+  frames_analyzed: number;
+  scan_duration_ms: number;
+  damage_origin_hypothesis: string | null;
+  safety_alert: SafetyAlert;
+  fallback_recommended: boolean;
+  fallback_prompt: string | null;
+}
+
+export interface VoiceTranscribeResponse {
+  language_code: string;
+  speech_locale: string;
+  noise_detected: boolean;
+  noise_fallback_prompt: string | null;
+  raw_transcript: string;
+  corrected_transcript: string;
+  detected_category: string;
+  detected_category_label: string;
+  detected_state: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  regional_complaint_text: string;
+  tts_complaint_only_text: string;
+  english_translation: string;
+  confirm_prompt: string;
+  ready_to_submit_prompt: string;
+  damage_origin_hypothesis: string | null;
+  safety_alert: SafetyAlert;
+  sla_hours: number;
+}
+
+export interface VoiceTtsResponse {
+  language_code: string;
+  speech_locale: string;
+  complaint_only_text: string;
+  tts_mode: "complaint_only";
+  audio_provider: string;
+}
+
+export interface VoiceReceipt {
+  receipt_number: string;
+  complaint_id: string;
+  submitted_at: string;
+  ward_id: string;
+  ward_name: string;
+  category: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  status: string;
+  priority_score: number;
+  assigned_department: string;
+  estimated_sla_hours: number;
+  tts_complaint_only_text: string;
+  speech_locale: string;
+  points_awarded: number;
+  total_reward_points: number;
+  safety_alert: SafetyAlert;
+}
+
+export interface VoiceSubmitPayload {
+  client_draft_id?: string | null;
+  ward_id: string | null;
+  category: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  lat: number | null;
+  lng: number | null;
+  location_source: LocationSource;
+  scanner_mode: ScannerMode;
+  landmarks_text: string;
+  language_code: string;
+  raw_transcript?: string | null;
+  corrected_transcript?: string | null;
+  regional_complaint_text: string;
+  damage_origin_hypothesis?: string | null;
+  frames?: string[];
+  raw_audio_ref?: string | null;
+}
 
 export interface ComplaintDraftPayload {
   client_draft_id: string;
@@ -145,6 +233,8 @@ export interface ComplaintDraftPayload {
   language_code: string;
   regional_complaint_text: string;
   raw_transcript?: string | null;
+  corrected_transcript?: string | null;
+  damage_origin_hypothesis?: string | null;
   media_data_url?: string | null;
   created_offline_at: string;
 }
@@ -255,4 +345,65 @@ export async function syncOfflineDrafts(token: string, drafts: ComplaintDraftPay
 
 export async function fetchPredictiveAlerts() {
   return apiFetch<{ alerts: PredictiveAlert[] }>("/api/v1/alerts/predictive");
+}
+
+export async function analyzeScannerFrames(
+  token: string,
+  payload: {
+    frames: string[];
+    hint_category?: string | null;
+    language_code: string;
+    scan_duration_ms?: number;
+  }
+) {
+  return apiFetch<ScannerAnalyzeResponse>("/api/v1/scanner/analyze", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function transcribeVoice(
+  token: string,
+  payload: {
+    raw_transcript?: string | null;
+    audio_base64?: string | null;
+    language_code: string;
+    scanner_category?: string | null;
+    scanner_severity?: string | null;
+    landmarks_text?: string | null;
+    noise_level_db?: number | null;
+  }
+) {
+  return apiFetch<VoiceTranscribeResponse>("/api/v1/voice/transcribe", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchComplaintOnlyTts(
+  token: string,
+  complaint_text: string,
+  language_code: string
+) {
+  return apiFetch<VoiceTtsResponse>("/api/v1/voice/tts-preview", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ complaint_text, language_code }),
+  });
+}
+
+export async function submitVoiceComplaint(
+  token: string,
+  payload: VoiceSubmitPayload
+) {
+  return apiFetch<{ receipt: VoiceReceipt; complaint: ComplaintItem }>(
+    "/api/v1/voice/submit",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    }
+  );
 }

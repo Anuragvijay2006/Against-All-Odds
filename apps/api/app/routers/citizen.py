@@ -33,6 +33,7 @@ ALLOWED_CATEGORIES = {
 ALLOWED_SEVERITIES = {"low", "moderate", "high", "critical"}
 ALLOWED_LOCATION_SOURCES = {"gps", "manual_pin", "ward_centroid", "gps_fallback"}
 ALLOWED_SCANNER_MODES = {
+    "five_second_scan",
     "camera_scan",
     "photo_upload",
     "manual_category",
@@ -105,6 +106,8 @@ class ComplaintDraftInput(BaseModel):
     language_code: str = Field(default="hi", max_length=16)
     regional_complaint_text: str = Field(min_length=4, max_length=2000)
     raw_transcript: str | None = Field(default=None, max_length=2000)
+    corrected_transcript: str | None = Field(default=None, max_length=2000)
+    damage_origin_hypothesis: str | None = Field(default=None, max_length=500)
     media_data_url: str | None = Field(default=None, max_length=2_000_000)
     created_offline_at: str | None = Field(default=None, max_length=64)
 
@@ -322,12 +325,12 @@ def _persist_draft(
         landmarks_text=draft.landmarks_text.strip() if draft.landmarks_text else ward.name,
         language_code=lang_code,
         raw_transcript=draft.raw_transcript.strip() if draft.raw_transcript else regional_text,
-        corrected_transcript=regional_text,
+        corrected_transcript=draft.corrected_transcript.strip() if draft.corrected_transcript else regional_text,
         regional_complaint_text=regional_text,
         english_translation=english_text,
         authenticity_score=0.92 if draft.media_data_url else 0.85,
         authenticity_flags=[] if draft.media_data_url else ["manual_fallback_no_photo"],
-        damage_origin_hypothesis="Pending Phase 3 AI origin triage.",
+        damage_origin_hypothesis=draft.damage_origin_hypothesis or "Pending Phase 3 AI origin triage.",
         safety_precautions=precautions,
         assigned_department=DEPARTMENT_BY_CATEGORY.get(category, "General Civic Maintenance"),
     )

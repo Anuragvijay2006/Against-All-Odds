@@ -13,11 +13,11 @@ from app.db.models import (
     Complaint,
     ComplaintHistory,
     ComplaintMedia,
-    RewardLedger,
     User,
     Ward,
 )
 from app.db.session import get_db
+from app.services.rewards import award_citizen_points
 
 router = APIRouter(prefix="/api/v1", tags=["citizen-offline"])
 
@@ -362,17 +362,12 @@ def _persist_draft(
     )
 
     if current_user.role == "citizen":
-        points = 15
-        current_user.reward_points += points
-        db.add(current_user)
-        db.add(
-            RewardLedger(
-                citizen_id=current_user.id,
-                complaint_id=complaint.id,
-                points_delta=points,
-                reason="Citizen report submitted via mobile shell",
-                milestone_unlocked=None,
-            )
+        award_citizen_points(
+            db=db,
+            user=current_user,
+            complaint_id=complaint.id,
+            points_delta=15,
+            reason="Citizen report submitted via mobile shell",
         )
 
     return complaint, False

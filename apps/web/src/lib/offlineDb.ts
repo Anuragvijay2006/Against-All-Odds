@@ -6,6 +6,7 @@ import type {
   I18nBundle,
   LanguageMeta,
   PredictiveAlert,
+  RewardsProfileResponse,
   UserPublic,
   Ward,
 } from "./api";
@@ -35,6 +36,9 @@ export interface OfflineBootstrapCache {
   wards?: Ward[];
   alerts?: PredictiveAlert[];
   complaints?: ComplaintItem[];
+  rewardsProfile?: RewardsProfileResponse | null;
+  highContrast?: boolean;
+  largeText?: boolean;
   updatedAt?: string;
 }
 

@@ -10,3 +10,28 @@ body {
   color: var(--ink);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
+
+[data-text-size="large"] {
+  font-size: 1.125rem;
+  line-height: 1.65;
+}
+
+[data-contrast="high"] {
+  background-color: #ffffff;
+  color: #020617;
+}
+
+[data-contrast="high"] section,
+[data-contrast="high"] article {
+  border-color: #0f172a !important;
+  border-width: 2px !important;
+}
+
+[data-contrast="high"] a:focus-visible,
+[data-contrast="high"] button:focus-visible,
+[data-contrast="high"] input:focus-visible,
+[data-contrast="high"] select:focus-visible,
+[data-contrast="high"] textarea:focus-visible {
+  outline: 3px solid #0f766e !important;
+  outline-offset: 2px !important;
+}

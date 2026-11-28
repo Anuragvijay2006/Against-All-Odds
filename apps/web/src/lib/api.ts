@@ -48,6 +48,14 @@ export interface I18nBundle {
     categories: Record<string, string>;
     statuses: Record<string, string>;
     citizen_shell?: CitizenShellStrings;
+    rewards?: {
+      title: string;
+      points_label: string;
+      next_milestone: string;
+      milestones_title: string;
+      history_title: string;
+      leaderboard_title: string;
+    };
   };
 }
 
@@ -343,8 +351,65 @@ export async function syncOfflineDrafts(token: string, drafts: ComplaintDraftPay
   });
 }
 
+export interface RewardMilestone {
+  id: string;
+  name: string;
+  target_points: number;
+  badge: string;
+  perk: string;
+  unlocked: boolean;
+}
+
+export interface RewardHistoryEntry {
+  id: string;
+  complaint_id: string | null;
+  points_delta: number;
+  reason: string;
+  milestone_unlocked: string | null;
+  created_at: string;
+}
+
+export interface WardLeaderboardEntry {
+  rank: number;
+  display_name: string;
+  ward_id: string | null;
+  reward_points: number;
+  tier_name: string;
+  is_current_user: boolean;
+}
+
+export interface RewardsProfileResponse {
+  user: {
+    id: string;
+    full_name: string;
+    ward_id: string | null;
+    preferred_language: string;
+  };
+  total_points: number;
+  current_tier: RewardMilestone;
+  next_milestone: RewardMilestone | null;
+  progress_pct: number;
+  points_to_next: number;
+  milestones: RewardMilestone[];
+  stats: {
+    total_reports: number;
+    resolved_reports: number;
+    ledger_events: number;
+    rank: number;
+    total_citizens: number;
+  };
+  history: RewardHistoryEntry[];
+  leaderboard: WardLeaderboardEntry[];
+}
+
 export async function fetchPredictiveAlerts() {
   return apiFetch<{ alerts: PredictiveAlert[] }>("/api/v1/alerts/predictive");
+}
+
+export async function fetchRewardsProfile(token: string) {
+  return apiFetch<RewardsProfileResponse>("/api/v1/rewards/profile", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
 }
 
 export async function analyzeScannerFrames(

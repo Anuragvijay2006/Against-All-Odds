@@ -74,6 +74,14 @@ TRANSLATIONS: dict[str, dict[str, str | dict[str, str]]] = {
             "manual_category": "Choose Category Manually",
             "saved_offline_notice": "Saved to IndexedDB offline queue. It will auto-sync when online.",
         },
+        "rewards": {
+            "title": "Citizen Rewards Profile",
+            "points_label": "Total Civic Points",
+            "next_milestone": "Next Milestone",
+            "milestones_title": "Civic Milestones",
+            "history_title": "Points History",
+            "leaderboard_title": "Ward Civic Leaderboard",
+        },
     },
     "hi": {
         "app_title": "सिविक वॉइस इंटेलिजेंस",
@@ -124,6 +132,14 @@ TRANSLATIONS: dict[str, dict[str, str | dict[str, str]]] = {
             "upload_photo": "फ़ोटो अपलोड करें",
             "manual_category": "श्रेणी स्वयं चुनें",
             "saved_offline_notice": "IndexedDB ऑफ़लाइन कतार में सहेजा गया। इंटरनेट आते ही स्वतः सिंक होगा।",
+        },
+        "rewards": {
+            "title": "नागरिक रिवार्ड प्रोफ़ाइल",
+            "points_label": "कुल सिविक पॉइंट्स",
+            "next_milestone": "अगला लक्ष्य",
+            "milestones_title": "सिविक उपलब्धियाँ",
+            "history_title": "पॉइंट्स इतिहास",
+            "leaderboard_title": "वार्ड नागरिक लीडरबोर्ड",
         },
     },
     "raj": {
@@ -176,6 +192,14 @@ TRANSLATIONS: dict[str, dict[str, str | dict[str, str]]] = {
             "manual_category": "समस्या खुद चुनो",
             "saved_offline_notice": "ऑफ़लाइन कतार में बच गयो। नेट आवता ही आपै सिंक हो जासी।",
         },
+        "rewards": {
+            "title": "म्हारी सिविक रिवार्ड प्रोफाइल",
+            "points_label": "कुल सिविक पॉइंट्स",
+            "next_milestone": "अगलो पड़ाव",
+            "milestones_title": "सिविक उपलब्धियां",
+            "history_title": "पॉइंट्स रो हिसाब",
+            "leaderboard_title": "वार्ड नागरिक सूची",
+        },
     },
     "hinglish": {
         "app_title": "Civic Voice Intelligence",
@@ -226,6 +250,14 @@ TRANSLATIONS: dict[str, dict[str, str | dict[str, str]]] = {
             "upload_photo": "Photo Upload Karein",
             "manual_category": "Category Khud Chunein",
             "saved_offline_notice": "IndexedDB offline queue mein save ho gaya. Online aate hi auto-sync hoga.",
+        },
+        "rewards": {
+            "title": "Civic Rewards Profile",
+            "points_label": "Kul Civic Points",
+            "next_milestone": "Agla Milestone",
+            "milestones_title": "Civic Milestones",
+            "history_title": "Points History",
+            "leaderboard_title": "Ward Civic Leaderboard",
         },
     },
     "mr": {
@@ -278,6 +310,14 @@ TRANSLATIONS: dict[str, dict[str, str | dict[str, str]]] = {
             "manual_category": "वर्ग स्वतः निवडा",
             "saved_offline_notice": "IndexedDB ऑफलाइन रांगेत जतन केले. इंटरनेट येताच आपोआप सिंक होईल.",
         },
+        "rewards": {
+            "title": "नागरी रिवॉर्ड प्रोफाइल",
+            "points_label": "एकूण सिव्हिक गुण",
+            "next_milestone": "पुढील टप्पा",
+            "milestones_title": "नागरी टप्पे",
+            "history_title": "गुणांचा इतिहास",
+            "leaderboard_title": "वॉर्ड नागरी लीडरबोर्ड",
+        },
     },
     "ta": {
         "app_title": "சிவிக் வாய்ஸ் இன்டெலிஜென்ஸ்",
@@ -328,6 +368,14 @@ TRANSLATIONS: dict[str, dict[str, str | dict[str, str]]] = {
             "upload_photo": "புகைப்படம் பதிவேற்றவும்",
             "manual_category": "வகையைத் தேர்ந்தெடுக்கவும்",
             "saved_offline_notice": "IndexedDB ஆஃப்லைன் வரிசையில் சேமிக்கப்பட்டது. இணையம் வந்ததும் தானாக ஒத்திசைக்கப்படும்.",
+        },
+        "rewards": {
+            "title": "குடிமக்கள் வெகுமதி சுயவிவரம்",
+            "points_label": "மொத்த குடிமைப் புள்ளிகள்",
+            "next_milestone": "அடுத்த இலக்கு",
+            "milestones_title": "குடிமை மைல்கற்கள்",
+            "history_title": "புள்ளிகள் வரலாறு",
+            "leaderboard_title": "வார்டு முன்னணிப் பட்டியல்",
         },
     },
 }

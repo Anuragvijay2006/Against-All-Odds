@@ -11,10 +11,10 @@ from app.db.models import (
     Complaint,
     ComplaintHistory,
     ComplaintMedia,
-    RewardLedger,
     User,
 )
 from app.db.session import get_db
+from app.services.rewards import award_citizen_points
 from app.routers.citizen import (
     ALLOWED_CATEGORIES,
     ALLOWED_LOCATION_SOURCES,
@@ -222,16 +222,12 @@ def submit_voice_flow_complaint(
     points_awarded = 0
     if current_user.role == "citizen":
         points_awarded = 20 if payload.frames else 15
-        current_user.reward_points += points_awarded
-        db.add(current_user)
-        db.add(
-            RewardLedger(
-                citizen_id=current_user.id,
-                complaint_id=complaint.id,
-                points_delta=points_awarded,
-                reason="Verified 4-step Voice + Scanner complaint submitted",
-                milestone_unlocked=None,
-            )
+        award_citizen_points(
+            db=db,
+            user=current_user,
+            complaint_id=complaint.id,
+            points_delta=points_awarded,
+            reason="Verified 4-step Voice + Scanner complaint submitted",
         )
 
     db.commit()

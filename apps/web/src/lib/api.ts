@@ -156,6 +156,9 @@ export interface ScannerAnalyzeResponse {
   frames_analyzed: number;
   scan_duration_ms: number;
   damage_origin_hypothesis: string | null;
+  visual_summary?: string | null;
+  is_civic_issue?: boolean;
+  ai_provider?: string;
   safety_alert: SafetyAlert;
   fallback_recommended: boolean;
   fallback_prompt: string | null;
@@ -948,7 +951,17 @@ export async function updateComplaintWorkflowStatus(
     new_status: string;
     assigned_department: string | null;
     resolved_at: string | null;
+    resolution_photo?: {
+      resolution_verification?: {
+        has_before_photo: boolean;
+        is_same_location_context: boolean;
+        is_issue_resolved: boolean;
+        match_score: number;
+        verification_summary: string;
+      } | null;
+    } | null;
     citizen_points_awarded: number;
+    feedback_call_id?: string | null;
     synced_cluster_ids: string[];
     allowed_next_statuses: string[];
   }>(`/api/v1/authority/complaints/${encodeURIComponent(complaintId)}/status`, {

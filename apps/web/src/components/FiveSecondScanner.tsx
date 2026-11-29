@@ -76,6 +76,16 @@ export function FiveSecondScanner({
   }, []);
 
   useEffect(() => {
+    const video = videoRef.current;
+    if (cameraActive && video && streamRef.current) {
+      video.srcObject = streamRef.current;
+      video.play().catch(() => {
+        /* autoplay handled by muted + playsInline */
+      });
+    }
+  }, [cameraActive]);
+
+  useEffect(() => {
     return () => {
       stopCameraAndTimers();
     };
@@ -360,29 +370,32 @@ export function FiveSecondScanner({
         </button>
       </div>
 
-      {/* Live 5s Scan Viewfinder */}
-      {cameraActive && (
-        <div className="relative overflow-hidden rounded-2xl border border-indigo-400 bg-black">
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            className="max-h-64 w-full object-cover"
-          />
-          <div className="absolute inset-x-0 bottom-0 bg-slate-950/80 p-3 text-white">
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span>5s AI Sweep • {capturedFrames.length}/3 frames</span>
-              <span>{(remainingMs / 1000).toFixed(1)}s left</span>
-            </div>
-            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-700">
-              <div
-                className="h-full bg-teal-400 transition-all"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
+      {/* Live 5s Scan Viewfinder (always mounted so videoRef attaches cleanly on mobile) */}
+      <div
+        className={`relative overflow-hidden rounded-2xl border border-indigo-400 bg-black ${
+          cameraActive ? "block" : "hidden"
+        }`}
+      >
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          autoPlay
+          className="max-h-64 w-full object-cover"
+        />
+        <div className="absolute inset-x-0 bottom-0 bg-slate-950/80 p-3 text-white">
+          <div className="flex items-center justify-between text-xs font-semibold">
+            <span>5s AI Sweep • {capturedFrames.length}/3 frames</span>
+            <span>{(remainingMs / 1000).toFixed(1)}s left</span>
+          </div>
+          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-700">
+            <div
+              className="h-full bg-teal-400 transition-all"
+              style={{ width: `${progressPct}%` }}
+            />
           </div>
         </div>
-      )}
+      </div>
 
       {analyzing && (
         <div className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-xs font-semibold text-indigo-900">

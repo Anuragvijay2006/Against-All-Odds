@@ -28,6 +28,7 @@ from app.db.models import (
     User,
     Ward,
 )
+from app.services.gemini_ai import gemini_verify_complaint_photo
 
 SEVERITY_WEIGHTS: dict[str, int] = {
     "critical": 22,
@@ -267,6 +268,8 @@ def evaluate_authenticity(
     exact_lng: float,
     ward: Ward,
     media_phashes: Iterable[str] = (),
+    media_urls: Iterable[str] = (),
+    english_translation: str = "",
     exclude_complaint_id: str | None = None,
     privacy_flags: Iterable[str] = (),
 ) -> dict:
@@ -363,6 +366,41 @@ def evaluate_authenticity(
         checks.append({"check": "text_signal", "status": "fail", "detail": "Complaint description appears synthetic, repetitive, or too short."})
     else:
         checks.append({"check": "text_signal", "status": "pass", "detail": f"Coherent {category} description ({len(cleaned_text)} chars)."})
+
+    # 5. Gemini Vision photo-vs-complaint semantic matching (when live key active)
+    raw_urls = [u for u in media_urls if u]
+    if raw_urls:
+        vision_match = gemini_verify_complaint_photo(
+            raw_urls[0],
+            category=category,
+            regional_text=regional_text,
+            english_translation=english_translation,
+        )
+        if vision_match is not None:
+            obs = vision_match.get("visual_observation") or "Vision inspection completed."
+            match_pct = round(vision_match["match_score"] * 100)
+            if not vision_match["matches_complaint"] or vision_match["match_score"] < 0.50:
+                score -= 0.38
+                if "photo_mismatch_with_complaint" not in flags:
+                    flags.append("photo_mismatch_with_complaint")
+                checks.append(
+                    {
+                        "check": "gemini_photo_match",
+                        "status": "fail",
+                        "detail": f"Mismatch ({match_pct}%): detected '{vision_match['detected_category']}'. {obs}",
+                    }
+                )
+            else:
+                score = min(0.99, score + 0.04)
+                if "ai_vision_verified" not in flags:
+                    flags.append("ai_vision_verified")
+                checks.append(
+                    {
+                        "check": "gemini_photo_match",
+                        "status": "pass",
+                        "detail": f"Photo matches complaint ({match_pct}%): {obs}",
+                    }
+                )
 
     clamped = round(max(0.10, min(0.99, score)), 2)
     if clamped >= 0.75:
@@ -862,6 +900,8 @@ def process_submission_triage(
         exact_lng=complaint.exact_lng,
         ward=ward,
         media_phashes=phashes,
+        media_urls=[u for u in media_urls if u and len(u.strip()) >= 24],
+        english_translation=complaint.english_translation,
         exclude_complaint_id=complaint.id,
         privacy_flags=privacy_flags,
     )
@@ -966,6 +1006,8 @@ def triage_existing_complaint(
         exact_lng=complaint.exact_lng,
         ward=ward,
         media_phashes=phashes,
+        media_urls=[m.raw_url for m in media_rows if m.media_type == "scan_photo"],
+        english_translation=complaint.english_translation,
         exclude_complaint_id=complaint.id,
         privacy_flags=privacy_flags,
     )

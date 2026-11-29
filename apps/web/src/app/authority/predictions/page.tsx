@@ -17,6 +17,8 @@ import {
   Sparkles,
   Volume2,
 } from "lucide-react";
+import { AuthorityShell } from "@/components/AuthorityShell";
+import { speakAloud } from "@/lib/speech";
 import {
   AuthorityFeedbackCallsResponse,
   PredictiveEngineResponse,
@@ -163,11 +165,7 @@ export default function AuthorityPredictionsPage() {
   }
 
   function speakPrompt(text: string, locale: string) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = locale;
-    window.speechSynthesis.speak(u);
+    speakAloud(text, locale);
   }
 
   function applySeasonPreset(nextSeason: string) {
@@ -197,71 +195,15 @@ export default function AuthorityPredictionsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 pb-16">
-      <header className="border-b border-slate-800 bg-slate-900 text-white shadow-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-300">
-              <ShieldCheck className="h-4 w-4" />
-              Phase 6 • Automated Resolution-Feedback Calls &amp; Predictive Failure Engine
-            </div>
-            <h1 className="mt-1 text-xl font-bold tracking-tight">
-              Predictive Risk &amp; Citizen Feedback Automation
-            </h1>
-            <p className="text-xs text-slate-300">
-              Signed in as {user?.full_name || "..."} ({user?.role || "guest"})
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {DEMO_ACCOUNTS.map((acct) => (
-              <button
-                key={acct.email}
-                type="button"
-                onClick={() => handleRoleSwitch(acct.email, acct.pass)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                  user?.email === acct.email
-                    ? "bg-teal-500 text-slate-950"
-                    : "bg-slate-800 text-slate-200 hover:bg-slate-700"
-                }`}
-              >
-                {acct.label}
-              </button>
-            ))}
-            <Link
-              href="/authority/dashboard"
-              className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-            >
-              Dashboard
-            </Link>
-            <Link
-              href="/authority"
-              className="inline-flex items-center gap-1 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
-            >
-              <Layers className="h-3.5 w-3.5" />
-              Triage
-            </Link>
-            <Link
-              href="/authority/map"
-              className="inline-flex items-center gap-1 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700"
-            >
-              <MapPin className="h-3.5 w-3.5" />
-              GIS Map
-            </Link>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Citizen
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+    <AuthorityShell
+      user={user}
+      openCount={callsData?.kpis.queued_calls}
+      subtitle="Phase 6 • Seasonal/Weather Predictive Failure Engine & Automated Resolution-Feedback Calls."
+      onSwitchAccount={handleRoleSwitch}
+    >
+      <div className="space-y-5">
         {notice && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-teal-300 bg-teal-50 px-4 py-3 text-xs font-semibold text-teal-950">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#d9eee1] bg-[#eff7f1] px-4 py-3 text-xs font-semibold text-[#0e604b]">
             <span>{notice}</span>
             <button
               type="button"
@@ -572,7 +514,7 @@ export default function AuthorityPredictionsPage() {
             </div>
           </section>
         )}
-      </main>
-    </div>
+      </div>
+    </AuthorityShell>
   );
 }

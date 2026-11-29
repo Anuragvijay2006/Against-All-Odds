@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import {
   FiveSecondScanner,
+  FiveSecondScannerHandle,
   ScanCaptureResult,
 } from "@/components/FiveSecondScanner";
 import { fetchNearestWard, transcribeVoice } from "@/lib/api";
@@ -76,6 +77,7 @@ export default function VoiceFirstCitizenDashboard() {
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const timerRef = useRef<number | null>(null);
+  const scannerRef = useRef<FiveSecondScannerHandle | null>(null);
 
   const firstName = user?.full_name?.split(" ")[0] || "Citizen";
   const speechLocale = bundle?.language.speech_locale || "hi-IN";
@@ -426,7 +428,10 @@ export default function VoiceFirstCitizenDashboard() {
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            onClick={() => setScannerOpen((v) => !v)}
+            onClick={() => {
+              setScannerOpen(true);
+              scannerRef.current?.startScan();
+            }}
             className={`flex items-center gap-2.5 rounded-[12px] border border-dashed p-3 text-left transition ${
               scanResult
                 ? "border-[#147d61] bg-[#eff7f1]"
@@ -445,7 +450,7 @@ export default function VoiceFirstCitizenDashboard() {
               <div className="truncate text-[10px] text-[#76847e]">
                 {scanResult
                   ? `${scanResult.frames.length} frame(s) • ${Math.round(scanResult.analysis.confidence * 100)}%`
-                  : "5s camera scan"}
+                  : "Instant 5s camera scan"}
               </div>
             </div>
           </button>
@@ -470,23 +475,40 @@ export default function VoiceFirstCitizenDashboard() {
         </div>
 
         {/* Inline Live 5s Camera Scanner (Gemini Vision Powered) */}
-        {scannerOpen && (
-          <div className="rounded-[16px] border border-[#e0eee4] bg-[#f7f9f6] p-3">
-            <div className="mb-2 flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 font-bold text-[#0e604b]">
-                <Camera className="h-4 w-4" />
-                5s Live Camera &amp; Photo Scanner
-              </span>
+        <div
+          className={
+            scannerOpen
+              ? "rounded-[16px] border border-[#e0eee4] bg-[#f7f9f6] p-3"
+              : "hidden"
+          }
+        >
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="inline-flex items-center gap-1.5 font-bold text-[#0e604b]">
+              <Camera className="h-4 w-4" />
+              5s Live Camera &amp; Photo Scanner
+            </span>
+            <div className="flex items-center gap-3">
               <Link href="/scanner" className="font-semibold text-[#147d61] underline">
                 Full screen
               </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  scannerRef.current?.stopScan();
+                  setScannerOpen(false);
+                }}
+                className="font-semibold text-[#76847e] hover:text-[#18332d]"
+              >
+                Close
+              </button>
             </div>
-            <FiveSecondScanner
-              initialCategory={scanResult?.analysis.detected_category || "damaged_road"}
-              onScanComplete={(res) => setScanResult(res)}
-            />
           </div>
-        )}
+          <FiveSecondScanner
+            ref={scannerRef}
+            initialCategory={scanResult?.analysis.detected_category || "damaged_road"}
+            onScanComplete={(res) => setScanResult(res)}
+          />
+        </div>
 
         {/* Detected Address Row */}
         <div className="flex items-center justify-between gap-2 px-1 text-xs">

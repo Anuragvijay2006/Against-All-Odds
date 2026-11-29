@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import {
   AlertOctagon,
   Camera,
@@ -23,23 +30,38 @@ export interface ScanCaptureResult {
   analysis: ScannerAnalyzeResponse;
 }
 
+export interface FiveSecondScannerHandle {
+  startScan: () => void;
+  stopScan: () => void;
+}
+
 interface FiveSecondScannerProps {
   initialCategory?: string;
+  autoStart?: boolean;
   onScanComplete: (result: ScanCaptureResult) => void;
   onManualCategoryChange?: (category: string) => void;
 }
 
-export function FiveSecondScanner({
-  initialCategory = "damaged_road",
-  onScanComplete,
-  onManualCategoryChange,
-}: FiveSecondScannerProps) {
+export const FiveSecondScanner = forwardRef<
+  FiveSecondScannerHandle,
+  FiveSecondScannerProps
+>(function FiveSecondScanner(
+  {
+    initialCategory = "damaged_road",
+    autoStart = false,
+    onScanComplete,
+    onManualCategoryChange,
+  },
+  ref
+) {
   const { token, bundle, langCode, isOffline } = useCitizen();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const intervalRef = useRef<number | null>(null);
   const framesRef = useRef<string[]>([]);
+  const startingRef = useRef(false);
+  const autoStartedRef = useRef(false);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -63,9 +85,13 @@ export function FiveSecondScanner({
   };
 
   const stopCameraAndTimers = useCallback(() => {
+    startingRef.current = false;
     if (intervalRef.current !== null) {
       window.clearInterval(intervalRef.current);
       intervalRef.current = null;
+    }
+    if (videoRef.current && videoRef.current.srcObject) {
+      videoRef.current.srcObject = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
@@ -78,9 +104,11 @@ export function FiveSecondScanner({
   useEffect(() => {
     const video = videoRef.current;
     if (cameraActive && video && streamRef.current) {
-      video.srcObject = streamRef.current;
+      if (video.srcObject !== streamRef.current) {
+        video.srcObject = streamRef.current;
+      }
       video.play().catch(() => {
-        /* autoplay handled by muted + playsInline */
+        /* muted + playsInline autoplay recovers automatically */
       });
     }
   }, [cameraActive]);
@@ -199,7 +227,37 @@ export function FiveSecondScanner({
     ]
   );
 
-  async function startFiveSecondScan() {
+  const requestCameraStream = useCallback(async (): Promise<MediaStream> => {
+    const candidates: MediaStreamConstraints[] = [
+      {
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      },
+      { video: { facingMode: "environment" }, audio: false },
+      { video: true, audio: false },
+    ];
+    let lastError: unknown = null;
+    for (const constraints of candidates) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (err) {
+        lastError = err;
+        const name = (err as { name?: string })?.name || "";
+        if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+          throw err;
+        }
+      }
+    }
+    throw lastError || new Error("Unable to access camera.");
+  }, []);
+
+  const startFiveSecondScan = useCallback(async () => {
+    if (startingRef.current || scanning) return;
+    startingRef.current = true;
     setStatusMsg(null);
     setFallbackOpen(false);
     framesRef.current = [];
@@ -211,27 +269,23 @@ export function FiveSecondScanner({
       !navigator.mediaDevices ||
       !navigator.mediaDevices.getUserMedia
     ) {
+      startingRef.current = false;
       setFallbackOpen(true);
-      setStatusMsg(
-        voiceStrings?.scanner_fallback ||
-          "Camera unavailable. Please upload a photo or choose a category manually."
-      );
+      const insecureHint =
+        typeof window !== "undefined" && !window.isSecureContext
+          ? "Live camera requires https:// or http://localhost. Use Upload Photo / Native Camera below."
+          : voiceStrings?.scanner_fallback ||
+            "Camera unavailable. Please upload a photo or choose a category manually.";
+      setStatusMsg(insecureHint);
       return;
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-        audio: false,
-      });
+      const stream = await requestCameraStream();
       streamRef.current = stream;
+      startingRef.current = false;
       setCameraActive(true);
       setScanning(true);
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
 
       const startAt = Date.now();
       const sampleTargets = new Set([1000, 2800, 4400]);
@@ -263,15 +317,54 @@ export function FiveSecondScanner({
           runAnalysis(finalFrames, "five_second_scan", null, 5000);
         }
       }, 150);
-    } catch {
+    } catch (err) {
       stopCameraAndTimers();
       setFallbackOpen(true);
-      setStatusMsg(
-        voiceStrings?.scanner_fallback ||
-          "Camera permission denied. Upload a photo or choose a category manually."
-      );
+      const name = (err as { name?: string })?.name || "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        setStatusMsg(
+          voiceStrings?.scanner_fallback ||
+            "Camera permission was blocked. Allow camera access or tap Take Photo / Upload below."
+        );
+      } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+        setStatusMsg(
+          "No live camera found on this device. Tap Upload Photo or choose a category below."
+        );
+      } else {
+        setStatusMsg(
+          voiceStrings?.scanner_fallback ||
+            "Could not open live camera here. Tap Upload Photo (opens phone camera) or choose manually."
+        );
+      }
     }
-  }
+  }, [
+    grabVideoFrame,
+    requestCameraStream,
+    runAnalysis,
+    scanning,
+    stopCameraAndTimers,
+    voiceStrings?.scanner_fallback,
+  ]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      startScan: () => {
+        void startFiveSecondScan();
+      },
+      stopScan: () => {
+        stopCameraAndTimers();
+      },
+    }),
+    [startFiveSecondScan, stopCameraAndTimers]
+  );
+
+  useEffect(() => {
+    if (autoStart && !autoStartedRef.current) {
+      autoStartedRef.current = true;
+      void startFiveSecondScan();
+    }
+  }, [autoStart, startFiveSecondScan]);
 
   function finishScanEarly() {
     const frame = grabVideoFrame();
@@ -329,26 +422,26 @@ export function FiveSecondScanner({
           <button
             type="button"
             disabled={analyzing}
-            onClick={startFiveSecondScan}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
+            onClick={() => void startFiveSecondScan()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#147d61] px-3.5 py-2.5 text-xs font-bold text-white hover:bg-[#0e604b] disabled:opacity-60"
           >
             <Camera className="h-4 w-4" />
-            Start 5s Problem Scan
+            {capturedFrames.length > 0 ? "Rescan with Camera" : "Start 5s Problem Scan"}
           </button>
         ) : (
           <button
             type="button"
             onClick={finishScanEarly}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-bold text-white"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#153f34] px-3.5 py-2.5 text-xs font-bold text-white hover:bg-[#0e604b]"
           >
             <Sparkles className="h-4 w-4" />
             Analyze Now ({(remainingMs / 1000).toFixed(1)}s)
           </button>
         )}
 
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-100">
-          <Upload className="h-4 w-4" />
-          {shellStrings?.upload_photo || "Upload Photo"}
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#dfe7e0] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#18332d] hover:bg-[#eff7f1]">
+          <Upload className="h-4 w-4 text-[#147d61]" />
+          {shellStrings?.upload_photo || "Take / Upload Photo"}
           <input
             type="file"
             accept="image/*"
@@ -364,43 +457,41 @@ export function FiveSecondScanner({
             stopCameraAndTimers();
             setFallbackOpen((v) => !v);
           }}
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          className="rounded-xl border border-[#dfe7e0] bg-white px-3 py-2.5 text-xs font-semibold text-[#5a6c64] hover:bg-[#f5f7f2]"
         >
           {shellStrings?.manual_category || "Manual Fallback"}
         </button>
       </div>
 
-      {/* Live 5s Scan Viewfinder (always mounted so videoRef attaches cleanly on mobile) */}
-      <div
-        className={`relative overflow-hidden rounded-2xl border border-indigo-400 bg-black ${
-          cameraActive ? "block" : "hidden"
-        }`}
-      >
-        <video
-          ref={videoRef}
-          playsInline
-          muted
-          autoPlay
-          className="max-h-64 w-full object-cover"
-        />
-        <div className="absolute inset-x-0 bottom-0 bg-slate-950/80 p-3 text-white">
-          <div className="flex items-center justify-between text-xs font-semibold">
-            <span>5s AI Sweep • {capturedFrames.length}/3 frames</span>
-            <span>{(remainingMs / 1000).toFixed(1)}s left</span>
-          </div>
-          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-700">
-            <div
-              className="h-full bg-teal-400 transition-all"
-              style={{ width: `${progressPct}%` }}
-            />
+      {/* Live 5s Scan Viewfinder */}
+      {cameraActive && (
+        <div className="relative overflow-hidden rounded-2xl border border-[#147d61] bg-black">
+          <video
+            ref={videoRef}
+            playsInline
+            muted
+            autoPlay
+            className="max-h-64 w-full object-cover"
+          />
+          <div className="absolute inset-x-0 bottom-0 bg-[#102620]/85 p-3 text-white">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span>5s AI Sweep • {capturedFrames.length}/3 frames</span>
+              <span>{(remainingMs / 1000).toFixed(1)}s left</span>
+            </div>
+            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/20">
+              <div
+                className="h-full bg-[#43a97f] transition-all"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {analyzing && (
-        <div className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-xs font-semibold text-indigo-900">
+        <div className="flex items-center gap-2 rounded-xl border border-[#d9eee1] bg-[#eff7f1] p-3 text-xs font-semibold text-[#0e604b]">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Analyzing scanned frames &amp; safety hazards...
+          Analyzing scanned frames with Gemini Vision &amp; safety hazards...
         </div>
       )}
 
@@ -471,7 +562,15 @@ export function FiveSecondScanner({
             <p className="mt-1">
               State: <strong>{analysis.detected_state}</strong> • Severity:{" "}
               <strong className="uppercase">{analysis.severity}</strong>
+              {analysis.ai_provider ? (
+                <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#147d61]">
+                  {analysis.ai_provider === "gemini_vision" ? "Gemini Vision" : analysis.ai_provider}
+                </span>
+              ) : null}
             </p>
+            {analysis.visual_summary && (
+              <p className="mt-1 text-emerald-950">{analysis.visual_summary}</p>
+            )}
             {analysis.damage_origin_hypothesis && (
               <p className="mt-1 text-emerald-900">
                 Origin Hypothesis: {analysis.damage_origin_hypothesis}
@@ -504,4 +603,4 @@ export function FiveSecondScanner({
       )}
     </div>
   );
-}
+});

@@ -1,5 +1,7 @@
+import os
 from functools import lru_cache
 from pathlib import Path
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _API_ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +34,15 @@ class Settings(BaseSettings):
         "http://localhost:3000",
         "http://127.0.0.1:3000",
     ]
+
+    @model_validator(mode="after")
+    def _configure_runtime_defaults(self) -> "Settings":
+        # Vercel serverless functions mount /var/task read-only; keep ephemeral SQLite in /tmp
+        if os.getenv("VERCEL") and self.database_url == "sqlite:///./cvi_dev.db":
+            self.database_url = "sqlite:////tmp/cvi_dev.db"
+        elif self.database_url.startswith("postgres://"):
+            self.database_url = self.database_url.replace("postgres://", "postgresql://", 1)
+        return self
 
     model_config = SettingsConfigDict(
         env_file=str(_ENV_PATH) if _ENV_PATH.exists() else ".env",

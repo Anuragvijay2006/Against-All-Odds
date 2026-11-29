@@ -20,6 +20,10 @@ from app.db.models import (
     ResolutionFeedbackCall,
     User,
 )
+from app.services.gemini_ai import (
+    gemini_generate_feedback_call_script,
+    is_live_gemini_enabled,
+)
 from app.services.rewards import award_citizen_points
 from app.services.voice_scanner import get_speech_locale
 
@@ -101,9 +105,20 @@ def schedule_resolution_feedback_call(
         else complaint.language_code
     )
     settings = get_settings()
-    provider = "mock_exotel" if settings.use_mock_ai else "exotel"
+    if settings.exotel_api_key.strip():
+        provider = "exotel"
+    elif is_live_gemini_enabled():
+        provider = "gemini_voice_ivr"
+    else:
+        provider = "mock_exotel"
 
-    script = build_feedback_call_script(
+    script = gemini_generate_feedback_call_script(
+        complaint_id=complaint.id,
+        category=complaint.category,
+        landmarks_text=complaint.landmarks_text,
+        language_code=lang,
+        english_translation=complaint.english_translation,
+    ) or build_feedback_call_script(
         complaint_id=complaint.id,
         category=complaint.category,
         landmarks_text=complaint.landmarks_text,

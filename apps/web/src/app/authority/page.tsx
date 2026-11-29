@@ -15,6 +15,7 @@ import {
   Sparkles,
   Unlink2,
 } from "lucide-react";
+import { AuthorityShell } from "@/components/AuthorityShell";
 import {
   AuthorityTriageResponse,
   PrivacyBlurPreviewResponse,
@@ -208,71 +209,15 @@ export default function AuthorityTriagePage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 pb-16">
-      <header className="border-b border-slate-800 bg-slate-900 text-white shadow-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-300">
-              <ShieldCheck className="h-4 w-4" />
-              Phase 3 • Authenticity, Privacy Blur, Clustering &amp; R/O/G Density
-            </div>
-            <h1 className="mt-1 text-xl font-bold tracking-tight">
-              JMC Authority Triage Workbench
-            </h1>
-            <p className="text-xs text-slate-300">
-              Signed in as {user?.full_name || "..."} ({user?.role || "guest"})
-              {user?.department ? ` • ${user.department}` : ""}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {DEMO_SWITCH_ACCOUNTS.map((acct) => (
-              <button
-                key={acct.email}
-                type="button"
-                onClick={() => handleAccountSwitch(acct.email, acct.pass)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                  user?.email === acct.email
-                    ? "bg-teal-500 text-slate-950"
-                    : "bg-slate-800 text-slate-200 hover:bg-slate-700"
-                }`}
-              >
-                {acct.label}
-              </button>
-            ))}
-            <Link
-              href="/authority/dashboard"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-            >
-              Dashboard &amp; Analytics
-            </Link>
-            <Link
-              href="/authority/predictions"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400"
-            >
-              Calls &amp; Predictions
-            </Link>
-            <Link
-              href="/authority/map"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700"
-            >
-              <Layers className="h-3.5 w-3.5" />
-              Exact GIS Map
-            </Link>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Citizen Shell
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+    <AuthorityShell
+      user={user}
+      openCount={triage?.counts.total}
+      subtitle="Phase 3 • Authenticity verification, face/plate privacy blur, duplicate clusters & R/O/G density."
+      onSwitchAccount={handleAccountSwitch}
+    >
+      <div className="space-y-5">
         {notice && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-teal-300 bg-teal-50 px-4 py-3 text-xs font-semibold text-teal-950">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#d9eee1] bg-[#eff7f1] px-4 py-3 text-xs font-semibold text-[#0e604b]">
             <span>{notice}</span>
             <button
               type="button"
@@ -842,7 +787,7 @@ export default function AuthorityTriagePage() {
             </section>
           </>
         )}
-      </main>
-    </div>
+      </div>
+    </AuthorityShell>
   );
 }

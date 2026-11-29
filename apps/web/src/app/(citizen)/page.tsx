@@ -1,229 +1,624 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowRight,
   Award,
   Camera,
+  CheckCircle2,
   ChevronRight,
   FileText,
-  Globe,
   MapPin,
   Mic,
+  Plus,
   RefreshCw,
+  Square,
+  Volume2,
   WifiOff,
 } from "lucide-react";
+import {
+  FiveSecondScanner,
+  ScanCaptureResult,
+} from "@/components/FiveSecondScanner";
+import { fetchNearestWard, transcribeVoice } from "@/lib/api";
 import { DEMO_ACCOUNTS, useCitizen } from "@/lib/citizenContext";
+import { findNearestWardLocal } from "@/lib/offlineDb";
+import {
+  BrowserSpeechRecognition,
+  createSpeechRecognition,
+  speakAloud,
+} from "@/lib/speech";
 
-export default function CitizenHomePage() {
+const WAVEFORM_HEIGHTS = [
+  12, 20, 28, 16, 32, 24, 14, 30, 34, 18, 26, 22, 34, 16, 28, 20, 12, 26, 32,
+  18, 24, 15, 11,
+];
+
+export default function VoiceFirstCitizenDashboard() {
+  const router = useRouter();
   const {
+    token,
     user,
+    languages,
+    langCode,
     bundle,
+    wards,
     alerts,
     complaints,
     drafts,
     isOffline,
     isSyncing,
     apiError,
+    changeLanguage,
     switchDemoAccount,
+    setVoiceNote,
     syncNow,
   } = useCitizen();
 
-  const homeStrings = bundle?.strings.home;
-  const shellStrings = bundle?.strings.citizen_shell;
+  const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [hasSavedRecording, setHasSavedRecording] = useState(false);
+  const [transcript, setTranscript] = useState("");
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [preparingReview, setPreparingReview] = useState(false);
 
-  const homeTiles = [
-    {
-      key: "voice_assistant",
-      href: "/voice",
-      label: homeStrings?.voice_assistant || "AI Voice Assistant",
-      subtitle: "Speak naturally in 6 languages",
-      icon: Mic,
-      accent: "bg-teal-600 text-white",
-      ring: "hover:border-teal-400",
-    },
-    {
-      key: "problem_scanner",
-      href: "/scanner",
-      label: homeStrings?.problem_scanner || "Problem Scanner",
-      subtitle: "Camera scan, photo or manual fallback",
-      icon: Camera,
-      accent: "bg-indigo-600 text-white",
-      ring: "hover:border-indigo-400",
-    },
-    {
-      key: "civic_map",
-      href: "/map",
-      label: homeStrings?.civic_map || "Interactive Civic Map",
-      subtitle: "Jaipur wards, privacy pins & risk zones",
-      icon: MapPin,
-      accent: "bg-sky-600 text-white",
-      ring: "hover:border-sky-400",
-    },
-    {
-      key: "my_complaints",
-      href: "/complaints",
-      label: homeStrings?.my_complaints || "My Complaints",
-      subtitle:
-        drafts.length > 0
-          ? `${drafts.length} offline draft(s) • ${complaints.length} synced`
-          : `${complaints.length} tracked civic reports`,
-      icon: FileText,
-      accent: "bg-emerald-600 text-white",
-      ring: "hover:border-emerald-400",
-    },
-    {
-      key: "language_settings",
-      href: "/settings",
-      label: homeStrings?.language_settings || "Language Settings",
-      subtitle: `${bundle?.language.native_name || "हिन्दी"} • Offline controls`,
-      icon: Globe,
-      accent: "bg-slate-800 text-white",
-      ring: "hover:border-slate-400",
-    },
-  ];
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scanResult, setScanResult] = useState<ScanCaptureResult | null>(null);
 
-  const userWardAlert = alerts.find((a) => a.ward_id === user?.ward_id) || alerts[0];
+  const [wardId, setWardId] = useState(user?.ward_id || "WARD-JPR-14");
+  const [lat, setLat] = useState<number | null>(null);
+  const [lng, setLng] = useState<number | null>(null);
+  const [locationLabel, setLocationLabel] = useState("Ward 14 · Near you");
+  const [detectingGps, setDetectingGps] = useState(false);
+
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  const firstName = user?.full_name?.split(" ")[0] || "Citizen";
+  const speechLocale = bundle?.language.speech_locale || "hi-IN";
+  const activeWard = wards.find((w) => w.id === wardId) || wards[0];
+  const userWardAlert = alerts.find((a) => a.ward_id === wardId) || alerts[0];
+
+  useEffect(() => {
+    if (user?.ward_id) setWardId(user.ward_id);
+  }, [user?.ward_id]);
+
+  useEffect(() => {
+    if (activeWard && lat === null) {
+      setLocationLabel(`${activeWard.name}`);
+    }
+  }, [activeWard, lat]);
+
+  const stopRecording = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      /* ignore */
+    }
+    recognitionRef.current = null;
+    setRecording(false);
+    setHasSavedRecording(true);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearInterval(timerRef.current);
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        /* ignore */
+      }
+    };
+  }, []);
+
+  function startVoiceRecording() {
+    setVoiceError(null);
+    setRecordSeconds(0);
+    setRecording(true);
+
+    timerRef.current = window.setInterval(() => {
+      setRecordSeconds((s) => {
+        if (s >= 59) {
+          stopRecording();
+          return 60;
+        }
+        return s + 1;
+      });
+    }, 1000);
+
+    const rec = createSpeechRecognition(speechLocale);
+    if (!rec) {
+      setVoiceError(
+        "Live browser mic transcription is unavailable here — speak or type your issue below."
+      );
+      return;
+    }
+
+    recognitionRef.current = rec;
+    rec.onresult = (ev) => {
+      let combined = "";
+      for (let i = 0; i < ev.results.length; i += 1) {
+        combined += ev.results[i][0].transcript + " ";
+      }
+      setTranscript(combined.trim());
+    };
+    rec.onerror = () => {
+      setVoiceError(
+        bundle?.strings.voice_flow.noise_fallback ||
+          "Could not capture clear speech. You can type or retry."
+      );
+    };
+    rec.onend = () => {
+      if (timerRef.current !== null) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      setRecording(false);
+      setHasSavedRecording(true);
+    };
+    try {
+      rec.start();
+    } catch {
+      setVoiceError("Tap mic permission or type your civic issue below.");
+    }
+  }
+
+  function detectLocation() {
+    if (typeof window === "undefined" || !("geolocation" in navigator)) {
+      setLocationLabel(activeWard ? `${activeWard.name} (Ward fallback)` : "Jaipur Ward");
+      return;
+    }
+    setDetectingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const nextLat = Number(pos.coords.latitude.toFixed(6));
+        const nextLng = Number(pos.coords.longitude.toFixed(6));
+        setLat(nextLat);
+        setLng(nextLng);
+        try {
+          if (!isOffline) {
+            const nearest = await fetchNearestWard(nextLat, nextLng);
+            setWardId(nearest.nearest_ward.id);
+            setLocationLabel(`${nearest.nearest_ward.name} (${nextLat.toFixed(3)}, ${nextLng.toFixed(3)})`);
+          } else {
+            const local = findNearestWardLocal(wards, nextLat, nextLng);
+            if (local) {
+              setWardId(local.id);
+              setLocationLabel(`${local.name} (${nextLat.toFixed(3)}, ${nextLng.toFixed(3)})`);
+            }
+          }
+        } catch {
+          setLocationLabel(`${nextLat.toFixed(4)}, ${nextLng.toFixed(4)}`);
+        } finally {
+          setDetectingGps(false);
+        }
+      },
+      () => {
+        setDetectingGps(false);
+        setLocationLabel(activeWard ? `${activeWard.name} (Ward center)` : "Jaipur Ward");
+      },
+      { enableHighAccuracy: true, timeout: 7000 }
+    );
+  }
+
+  async function handleReviewWithAi() {
+    const cleanText = transcript.trim();
+    if (!cleanText && !scanResult) {
+      router.push("/voice");
+      return;
+    }
+
+    setPreparingReview(true);
+    try {
+      let suggestedCat = scanResult?.analysis.detected_category || "damaged_road";
+      let severity = scanResult?.analysis.severity || "moderate";
+      let detectedState = scanResult?.analysis.detected_state || "";
+      let hypothesis = scanResult?.analysis.damage_origin_hypothesis || null;
+      let safetyAlert = scanResult?.analysis.safety_alert;
+
+      if (cleanText && token && !isOffline) {
+        const res = await transcribeVoice(token, {
+          raw_transcript: cleanText,
+          language_code: langCode,
+          scanner_category: scanResult?.analysis.detected_category || null,
+          scanner_severity: scanResult?.analysis.severity || null,
+          landmarks_text: locationLabel,
+        });
+        suggestedCat = res.detected_category;
+        severity = res.severity;
+        detectedState = res.detected_state;
+        hypothesis = res.damage_origin_hypothesis;
+        safetyAlert = res.safety_alert;
+      }
+
+      setVoiceNote({
+        transcript: cleanText,
+        languageCode: langCode,
+        suggestedCategory: suggestedCat,
+        severity,
+        detectedState,
+        frames: scanResult?.frames || [],
+        scannerMode: scanResult?.scannerMode || "manual_category",
+        damageOriginHypothesis: hypothesis,
+        safetyAlert,
+        wardId,
+        lat,
+        lng,
+        locationSource: lat !== null ? "gps" : "ward_centroid",
+        landmarksText: locationLabel,
+      });
+      router.push("/voice");
+    } catch {
+      setVoiceNote({
+        transcript: cleanText,
+        languageCode: langCode,
+        suggestedCategory: scanResult?.analysis.detected_category,
+        severity: scanResult?.analysis.severity,
+        frames: scanResult?.frames || [],
+        scannerMode: scanResult?.scannerMode,
+        wardId,
+        lat,
+        lng,
+        locationSource: lat !== null ? "gps" : "ward_centroid",
+        landmarksText: locationLabel,
+      });
+      router.push("/voice");
+    } finally {
+      setPreparingReview(false);
+    }
+  }
+
+  const formattedTime = `00:${String(recordSeconds).padStart(2, "0")}`;
 
   return (
     <div className="space-y-4">
       {apiError && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
-          <div className="flex items-center gap-2 font-semibold">
-            <WifiOff className="h-4 w-4 shrink-0" />
+        <div className="rounded-2xl border border-[#ebd9b8] bg-[#fff8ec] p-3.5 text-xs text-[#796344]">
+          <div className="flex items-center gap-2 font-bold">
+            <WifiOff className="h-4 w-4 shrink-0 text-[#d59a41]" />
             <span>Offline Cache Mode</span>
           </div>
           <p className="mt-1">{apiError}</p>
         </div>
       )}
 
-      {/* 5 Core Citizen Home Screens */}
-      <section aria-label="Citizen Home Actions">
-        <div className="mb-2.5 flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Citizen Home (5 Screens)
-          </h2>
-          {user?.role === "citizen" && (
-            <Link
-              href="/rewards"
-              className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900 hover:bg-amber-200"
-            >
-              <Award className="h-3.5 w-3.5" />
-              {user.reward_points} pts • Rewards
-            </Link>
-          )}
+      {/* Sample 01 Inspired Voice-First Citizen Card */}
+      <section className="rounded-[24px] border border-[#e8ede8] bg-white p-5 shadow-[0_14px_34px_rgba(41,74,58,0.08)] space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#18332d]">
+              Good morning, {firstName}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#76847e]">
+              Tell us what needs attention in your neighborhood. Speak in the language you feel at home in.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              speakAloud(
+                bundle?.strings.voice_flow.welcome_scan ||
+                  "Welcome to Civic Voice Intelligence. Speak your issue or scan with the camera.",
+                speechLocale
+              )
+            }
+            aria-label="Play voice welcome guide"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e0eee4] bg-[#e7f3ed] text-[#147d61] hover:bg-[#d9eee1]"
+          >
+            <Volume2 className="h-4 w-4" />
+          </button>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          {homeTiles.map((tile, index) => {
-            const Icon = tile.icon;
-            return (
-              <Link
-                key={tile.key}
-                href={tile.href}
-                className={`group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition ${tile.ring} ${
-                  index === 0 ? "sm:col-span-2" : ""
-                }`}
-              >
-                <div className="flex items-center gap-3.5">
-                  <span className={`rounded-2xl p-3 shadow-xs ${tile.accent}`}>
-                    <Icon className="h-6 w-6" />
-                  </span>
-                  <div>
-                    <div className="text-base font-bold text-slate-900">
-                      {tile.label}
-                    </div>
-                    <div className="text-xs text-slate-500">{tile.subtitle}</div>
-                  </div>
-                </div>
-                <ChevronRight className="h-5 w-5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-700" />
-              </Link>
-            );
-          })}
+        {/* Language Selector */}
+        <div className="rounded-[12px] border border-[#edf0eb] bg-[#f7f9f6] px-3.5 py-2.5">
+          <label
+            htmlFor="home-language-select"
+            className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#86918b]"
+          >
+            YOUR LANGUAGE
+          </label>
+          <select
+            id="home-language-select"
+            value={langCode}
+            onChange={(e) => changeLanguage(e.target.value)}
+            className="mt-0.5 w-full bg-transparent text-sm font-bold text-[#244239] focus:outline-none"
+          >
+            {languages.map((lang) => (
+              <option key={lang.code} value={lang.code}>
+                {lang.native_name} · {lang.name}
+              </option>
+            ))}
+          </select>
         </div>
+
+        {/* Hero Emerald Voice Recording Card */}
+        <div
+          className="relative overflow-hidden rounded-[18px] p-4 text-white shadow-sm"
+          style={{
+            background: "linear-gradient(145deg, #1d8567, #11614d)",
+          }}
+        >
+          <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full border border-white/10" />
+          <div className="pointer-events-none absolute -bottom-12 -left-12 h-40 w-40 rounded-full bg-white/5" />
+
+          <div className="relative flex items-center justify-between text-xs">
+            <span className="font-bold">Describe the issue</span>
+            <span className="text-[11px] text-[#d2e8dd]">
+              {recording
+                ? `${formattedTime} recording`
+                : hasSavedRecording
+                ? `${formattedTime} saved`
+                : "Up to 60 sec"}
+            </span>
+          </div>
+
+          {/* 23-bar Voice Waveform */}
+          <div
+            aria-hidden="true"
+            className="relative my-4 flex h-10 items-center justify-center gap-1"
+          >
+            {WAVEFORM_HEIGHTS.map((h, idx) => (
+              <span
+                key={idx}
+                className={`w-[3px] rounded-full bg-[#b9e6d2] transition-all duration-300 ${
+                  recording ? "animate-pulse opacity-100" : "opacity-85"
+                }`}
+                style={{
+                  height: `${recording ? Math.max(10, (h + ((idx * 7) % 12)) % 36) : h}px`,
+                }}
+              />
+            ))}
+          </div>
+
+          {!recording ? (
+            <button
+              type="button"
+              onClick={startVoiceRecording}
+              className="relative flex w-full items-center justify-center gap-2 rounded-[11px] bg-white px-4 py-2.5 text-xs font-bold text-[#17634e] shadow-xs transition hover:bg-[#f5f7f2]"
+            >
+              <Mic className="h-4 w-4 text-[#147d61]" />
+              {hasSavedRecording ? "Record again" : "Start recording"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="relative flex w-full items-center justify-center gap-2 rounded-[11px] bg-[#ffefed] px-4 py-2.5 text-xs font-bold text-[#a73d37] shadow-xs"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+              Stop recording
+            </button>
+          )}
+
+          <p className="relative mt-2.5 text-center text-[11px] text-[#d3e7dd]">
+            {recording
+              ? "Recording in progress · tap to finish"
+              : hasSavedRecording
+              ? "Voice note saved · ready to review"
+              : "Your message is private until you submit"}
+          </p>
+        </div>
+
+        {/* Editable Live Transcript Preview */}
+        {(transcript || voiceError || hasSavedRecording) && (
+          <div className="space-y-1.5">
+            {voiceError && (
+              <p className="text-[11px] font-medium text-[#796344]">{voiceError}</p>
+            )}
+            <textarea
+              rows={2}
+              value={transcript}
+              onChange={(e) => setTranscript(e.target.value)}
+              placeholder="Your spoken complaint appears here (or type directly)..."
+              className="w-full rounded-[12px] border border-[#e8ede8] bg-[#fafbf9] px-3 py-2 text-xs text-[#18332d] focus:border-[#147d61] focus:outline-none"
+            />
+          </div>
+        )}
+
+        {/* 2 Context Tiles: Camera Scanner + Location */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setScannerOpen((v) => !v)}
+            className={`flex items-center gap-2.5 rounded-[12px] border border-dashed p-3 text-left transition ${
+              scanResult
+                ? "border-[#147d61] bg-[#eff7f1]"
+                : "border-[#d8e2d9] bg-[#fbfcfa] hover:border-[#147d61]"
+            }`}
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#eaf4ee] text-[#147d61]">
+              {scanResult ? <CheckCircle2 className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-bold text-[#18332d]">
+                {scanResult
+                  ? scanResult.analysis.detected_category_label
+                  : "Scan or photo"}
+              </div>
+              <div className="truncate text-[10px] text-[#76847e]">
+                {scanResult
+                  ? `${scanResult.frames.length} frame(s) • ${Math.round(scanResult.analysis.confidence * 100)}%`
+                  : "5s camera scan"}
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={detectLocation}
+            className="flex items-center gap-2.5 rounded-[12px] border border-dashed border-[#d8e2d9] bg-[#fbfcfa] p-3 text-left transition hover:border-[#147d61]"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#eaf4ee] text-[#147d61]">
+              <MapPin className={`h-4 w-4 ${detectingGps ? "animate-pulse" : ""}`} />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-bold text-[#18332d]">
+                {lat !== null ? "GPS attached" : "Attach GPS"}
+              </div>
+              <div className="truncate text-[10px] text-[#76847e]">
+                {detectingGps ? "Detecting..." : "Near you"}
+              </div>
+            </div>
+          </button>
+        </div>
+
+        {/* Inline Live 5s Camera Scanner (Gemini Vision Powered) */}
+        {scannerOpen && (
+          <div className="rounded-[16px] border border-[#e0eee4] bg-[#f7f9f6] p-3">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="inline-flex items-center gap-1.5 font-bold text-[#0e604b]">
+                <Camera className="h-4 w-4" />
+                5s Live Camera &amp; Photo Scanner
+              </span>
+              <Link href="/scanner" className="font-semibold text-[#147d61] underline">
+                Full screen
+              </Link>
+            </div>
+            <FiveSecondScanner
+              initialCategory={scanResult?.analysis.detected_category || "damaged_road"}
+              onScanComplete={(res) => setScanResult(res)}
+            />
+          </div>
+        )}
+
+        {/* Detected Address Row */}
+        <div className="flex items-center justify-between gap-2 px-1 text-xs">
+          <span className="flex items-center gap-1.5 truncate text-[#4d6259]">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#147d61]" />
+            <span className="truncate">{locationLabel}</span>
+          </span>
+          <Link href="/map" className="shrink-0 font-semibold text-[#87928c] hover:text-[#147d61]">
+            Map
+          </Link>
+        </div>
+
+        {/* Primary CTA */}
+        <button
+          type="button"
+          disabled={preparingReview}
+          onClick={handleReviewWithAi}
+          className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-[#153f34] px-4 py-3 text-xs font-bold text-white shadow-xs transition hover:bg-[#0e604b] disabled:opacity-60"
+        >
+          <span>{preparingReview ? "Analyzing with AI..." : "Review report"}</span>
+          <ArrowRight className="h-4 w-4" />
+        </button>
       </section>
 
-      {/* IndexedDB Offline Sync Card */}
+      {/* Pending Offline Drafts */}
       {drafts.length > 0 && (
-        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4">
+        <section className="rounded-[16px] border border-[#ebd9b8] bg-[#fff8ec] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-amber-950">
+              <h3 className="text-xs font-bold text-[#796344]">
                 IndexedDB Offline Drafts ({drafts.length})
               </h3>
-              <p className="text-xs text-amber-800">
+              <p className="text-[11px] text-[#796344]">
                 {isOffline
                   ? "Waiting for network connection to auto-sync."
-                  : "Connection available — ready to sync."}
+                  : "Connection ready — sync your queued drafts."}
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <Link
-                href="/complaints"
-                className="rounded-xl border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900"
-              >
-                Review Queue
-              </Link>
-              <button
-                type="button"
-                disabled={isOffline || isSyncing}
-                onClick={() => syncNow()}
-                className="inline-flex items-center gap-1 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`} />
-                {isSyncing
-                  ? shellStrings?.syncing || "Syncing..."
-                  : shellStrings?.sync_now || "Sync Now"}
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={isOffline || isSyncing}
+              onClick={() => syncNow()}
+              className="inline-flex items-center gap-1 rounded-xl bg-[#d59a41] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`} />
+              Sync Now
+            </button>
           </div>
         </section>
       )}
 
-      {/* Ward Predictive Risk Snapshot */}
+      {/* Secondary Quick Access Cards */}
+      <section className="grid grid-cols-2 gap-3">
+        <Link
+          href="/complaints"
+          className="flex items-center justify-between rounded-[16px] border border-[#e8ede8] bg-white p-3.5 shadow-xs transition hover:border-[#147d61]"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="rounded-xl bg-[#e7f3ed] p-2 text-[#147d61]">
+              <FileText className="h-4 w-4" />
+            </span>
+            <div>
+              <div className="text-xs font-bold text-[#18332d]">Track Progress</div>
+              <div className="text-[11px] text-[#76847e]">{complaints.length} reports</div>
+            </div>
+          </div>
+          <ChevronRight className="h-4 w-4 text-[#85918c]" />
+        </Link>
+
+        <Link
+          href="/rewards"
+          className="flex items-center justify-between rounded-[16px] border border-[#e8ede8] bg-white p-3.5 shadow-xs transition hover:border-[#147d61]"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="rounded-xl bg-[#fff8ec] p-2 text-[#d59a41]">
+              <Award className="h-4 w-4" />
+            </span>
+            <div>
+              <div className="text-xs font-bold text-[#18332d]">Civic Rewards</div>
+              <div className="text-[11px] text-[#76847e]">
+                {user?.reward_points ?? 0} points
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="h-4 w-4 text-[#85918c]" />
+        </Link>
+      </section>
+
+      {/* Ward Predictive Advisory */}
       {userWardAlert && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+        <section className="rounded-[16px] border border-[#e8ede8] bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-              <AlertTriangle className="h-4 w-4 text-rose-600" />
-              Ward Predictive Advisory
-            </h3>
+            <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#76847e]">
+              <AlertTriangle className="h-3.5 w-3.5 text-[#d59a41]" />
+              Ward Advisory
+            </span>
             <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
                 userWardAlert.risk_level === "red"
-                  ? "bg-rose-100 text-rose-800"
+                  ? "bg-[#fde9e7] text-[#ba4a41]"
                   : userWardAlert.risk_level === "orange"
-                  ? "bg-amber-100 text-amber-800"
-                  : "bg-emerald-100 text-emerald-800"
+                  ? "bg-[#fff2dd] text-[#a97525]"
+                  : "bg-[#d9eee1] text-[#197754]"
               }`}
             >
               {userWardAlert.risk_level} risk
             </span>
           </div>
-          <p className="mt-2 text-sm font-semibold text-slate-900">
+          <p className="mt-1.5 text-xs font-bold text-[#18332d]">
             {userWardAlert.predicted_issue}
           </p>
-          <p className="mt-1 text-xs text-slate-600">
+          <p className="mt-0.5 text-[11px] text-[#76847e]">
             {userWardAlert.ward_id} • {userWardAlert.weather_trigger}
           </p>
         </section>
       )}
 
-      {/* Quick Demo Role Switcher */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      {/* Demo Switcher + Authority Workspace Link */}
+      <section className="rounded-[16px] border border-[#e8ede8] bg-white p-4 shadow-xs space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#76847e]">
             Demo Account Switcher
-          </div>
+          </span>
           <Link
-            href="/authority"
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-teal-300 hover:bg-slate-800"
+            href="/authority/dashboard"
+            className="inline-flex items-center gap-1 rounded-full bg-[#153f34] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#0e604b]"
           >
-            Authority Triage Workbench
+            Authority Inbox
             <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         </div>
-        <div className="mt-2.5 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           {DEMO_ACCOUNTS.map((acct) => {
             const active = user?.email === acct.email;
             return (
@@ -232,10 +627,10 @@ export default function CitizenHomePage() {
                 type="button"
                 disabled={isOffline}
                 onClick={() => switchDemoAccount(acct.email, acct.pass)}
-                className={`rounded-xl px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
                   active
-                    ? "bg-teal-600 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    ? "border-[#147d61] bg-[#e7f3ed] text-[#0e604b]"
+                    : "border-[#e8ede8] bg-[#f7f9f6] text-[#75817b] hover:text-[#18332d]"
                 }`}
               >
                 {acct.label}

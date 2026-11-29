@@ -1,5 +1,9 @@
 from functools import lru_cache
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_API_ROOT = Path(__file__).resolve().parents[2]
+_ENV_PATH = _API_ROOT / ".env"
 
 
 class Settings(BaseSettings):
@@ -9,6 +13,15 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     environment: str = "development"
     use_mock_ai: bool = True
+
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.1-flash-lite-preview"
+    openai_api_key: str = ""
+    sarvam_api_key: str = ""
+    mappls_api_key: str = ""
+    openweather_api_key: str = ""
+    exotel_api_key: str = ""
+    exotel_api_token: str = ""
 
     database_url: str = "sqlite:///./cvi_dev.db"
     jwt_secret: str = "cvi-dev-secret-change-in-production"
@@ -21,7 +34,7 @@ class Settings(BaseSettings):
     ]
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(_ENV_PATH) if _ENV_PATH.exists() else ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )

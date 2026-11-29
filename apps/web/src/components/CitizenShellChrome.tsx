@@ -10,11 +10,16 @@ import {
   MapPin,
   Mic,
   RefreshCw,
-  ShieldCheck,
-  Wifi,
   WifiOff,
 } from "lucide-react";
 import { useCitizen } from "@/lib/citizenContext";
+
+function initialsFor(name?: string | null): string {
+  if (!name) return "CV";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export function CitizenShellChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -41,38 +46,48 @@ export function CitizenShellChrome({ children }: { children: React.ReactNode }) 
   ];
 
   return (
-    <div className="min-h-screen bg-slate-100 pb-24">
+    <div className="min-h-screen pb-24">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-teal-600 focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-[#147d61] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
       >
         Skip to main content
       </a>
-      {/* Top Mobile Shell Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-900 text-white shadow-md">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
-          <Link href="/" className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-teal-300">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              <span>CVI Citizen Shell</span>
+
+      {/* Calm Civic Voice Top Header */}
+      <header className="sticky top-0 z-30 border-b border-[#e8ede8] bg-[#f5f7f2]/95 backdrop-blur">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
+          <Link href="/" className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[#147d61] text-white shadow-[0_6px_14px_rgba(20,125,97,0.22)]">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round">
+                <line x1="6" y1="9" x2="6" y2="15" />
+                <line x1="10" y1="5" x2="10" y2="19" />
+                <line x1="14" y1="7" x2="14" y2="17" />
+                <line x1="18" y1="10" x2="18" y2="14" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <div className="font-display truncate text-[15px] font-extrabold tracking-tight text-[#18332d]">
+                Civic Voice
+              </div>
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#76847e]">
+                INTELLIGENCE
+              </div>
             </div>
-            <h1 className="truncate text-base font-bold tracking-tight">
-              {bundle?.strings.app_title || "Civic Voice Intelligence"}
-            </h1>
           </Link>
 
           <div className="flex items-center gap-2">
             <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
                 isOffline
-                  ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/50"
-                  : "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40"
+                  ? "border-amber-300 bg-[#fff8ec] text-[#796344]"
+                  : "border-[#dfe7e0] bg-white/80 text-[#18332d]"
               }`}
             >
               {isOffline ? (
-                <WifiOff className="h-3.5 w-3.5" />
+                <WifiOff className="h-3 w-3 text-[#d59a41]" />
               ) : (
-                <Wifi className="h-3.5 w-3.5" />
+                <span className="h-2 w-2 rounded-full bg-[#43a97f]" />
               )}
               <span className="hidden sm:inline">
                 {isOffline
@@ -81,24 +96,34 @@ export function CitizenShellChrome({ children }: { children: React.ReactNode }) 
               </span>
             </span>
 
+            {user?.role === "citizen" && (
+              <Link
+                href="/rewards"
+                className="rounded-full border border-[#e0eee4] bg-[#e7f3ed] px-2.5 py-1 text-[11px] font-bold text-[#0e604b] hover:bg-[#d9eee1]"
+              >
+                {user.reward_points} pts
+              </Link>
+            )}
+
             <Link
               href="/settings"
-              aria-label={homeStrings?.language_settings || "Language Settings"}
-              className={`rounded-xl p-2 transition ${
+              aria-label={homeStrings?.language_settings || "Language & Accessibility Settings"}
+              className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold transition ${
                 pathname === "/settings"
-                  ? "bg-teal-500 text-slate-950"
-                  : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                  ? "border-[#147d61] bg-[#147d61] text-white"
+                  : "border-[#e8ede8] bg-[#efe7d9] text-[#725d40] hover:border-[#147d61]"
               }`}
+              title={user?.full_name || "Settings"}
             >
-              <Globe className="h-4 w-4" />
+              {pathname === "/settings" ? <Globe className="h-4 w-4" /> : initialsFor(user?.full_name)}
             </Link>
           </div>
         </div>
 
         {/* Pending IndexedDB Offline Drafts Banner */}
         {drafts.length > 0 && (
-          <div className="border-t border-amber-500/30 bg-amber-950/80 px-4 py-2 text-xs text-amber-100">
-            <div className="mx-auto flex max-w-3xl items-center justify-between gap-2">
+          <div className="border-t border-[#ebd9b8] bg-[#fff8ec] px-4 py-2 text-xs text-[#796344]">
+            <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
               <span>
                 {(shellStrings?.drafts_pending || "{count} offline draft(s) pending sync").replace(
                   "{count}",
@@ -109,7 +134,7 @@ export function CitizenShellChrome({ children }: { children: React.ReactNode }) 
                 type="button"
                 disabled={isOffline || isSyncing}
                 onClick={() => syncNow()}
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 font-semibold text-slate-950 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#d59a41] px-2.5 py-1 font-semibold text-white disabled:opacity-50"
               >
                 <RefreshCw className={`h-3 w-3 ${isSyncing ? "animate-spin" : ""}`} />
                 {isSyncing
@@ -123,13 +148,13 @@ export function CitizenShellChrome({ children }: { children: React.ReactNode }) 
 
       {/* Sync Result Toast */}
       {lastSyncNotice && (
-        <div className="mx-auto mt-3 max-w-3xl px-4">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs font-medium text-teal-900">
+        <div className="mx-auto mt-3 max-w-2xl px-4">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#d9eee1] bg-[#eff7f1] px-3.5 py-2.5 text-xs font-medium text-[#18332d]">
             <span>{lastSyncNotice}</span>
             <button
               type="button"
               onClick={clearSyncNotice}
-              className="rounded-md px-2 py-0.5 font-semibold text-teal-700 hover:bg-teal-100"
+              className="rounded-md px-2 py-0.5 font-semibold text-[#147d61] hover:bg-[#d9eee1]"
             >
               Dismiss
             </button>
@@ -137,42 +162,17 @@ export function CitizenShellChrome({ children }: { children: React.ReactNode }) 
         </div>
       )}
 
-      {/* Active Citizen Context Strip */}
-      <div className="mx-auto max-w-3xl px-4 pt-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-600 shadow-xs">
-          <span>
-            <strong className="text-slate-900">
-              {user?.full_name || "Loading citizen..."}
-            </strong>{" "}
-            • {user?.ward_id || "WARD-JPR-14"}
-          </span>
-          <span className="flex items-center gap-2 font-medium text-teal-700">
-            <span>{bundle?.language.native_name || "हिन्दी"}</span>
-            {user?.role === "citizen" ? (
-              <Link
-                href="/rewards"
-                className="rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-900 hover:bg-amber-200"
-              >
-                {user.reward_points} pts
-              </Link>
-            ) : (
-              <span>• {user?.role}</span>
-            )}
-          </span>
-        </div>
-      </div>
-
       {/* Main Content */}
-      <main id="main-content" className="mx-auto max-w-3xl px-4 py-4">
+      <main id="main-content" className="mx-auto max-w-2xl px-4 py-4">
         {children}
       </main>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Clean Mobile Bottom Navigation */}
       <nav
         aria-label="Citizen Navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#e8ede8] bg-white/95 backdrop-blur"
       >
-        <div className="mx-auto grid max-w-3xl grid-cols-5">
+        <div className="mx-auto grid max-w-2xl grid-cols-5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
@@ -181,20 +181,20 @@ export function CitizenShellChrome({ children }: { children: React.ReactNode }) 
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] font-semibold transition ${
-                  active ? "text-teal-700" : "text-slate-500 hover:text-slate-900"
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold transition ${
+                  active ? "text-[#0e604b]" : "text-[#76847e] hover:text-[#18332d]"
                 }`}
               >
                 <span
                   className={`rounded-xl p-1.5 ${
-                    active ? "bg-teal-50 text-teal-700" : ""
+                    active ? "bg-[#e7f3ed] text-[#147d61]" : ""
                   }`}
                 >
                   <Icon className="h-5 w-5" />
                 </span>
                 <span className="max-w-[70px] truncate">{item.label}</span>
                 {item.href === "/complaints" && drafts.length > 0 && (
-                  <span className="absolute right-3 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-slate-950">
+                  <span className="absolute right-3 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d59a41] px-1 text-[10px] font-bold text-white">
                     {drafts.length}
                   </span>
                 )}

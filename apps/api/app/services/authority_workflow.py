@@ -18,6 +18,7 @@ from app.db.models import (
 )
 from app.services.authenticity_triage import apply_privacy_blur, compute_rog_density
 from app.services.feedback_calls import schedule_resolution_feedback_call
+from app.services.gemini_ai import gemini_verify_before_after_resolution
 from app.services.rewards import award_citizen_points
 from app.services.voice_scanner import SLA_HOURS_BY_SEVERITY
 
@@ -58,6 +59,21 @@ def attach_resolution_photo(
         raise ValueError("A valid resolution photo payload is required.")
 
     blur = apply_privacy_blur(cleaned, category=complaint.category)
+    before_media = db.scalar(
+        select(ComplaintMedia)
+        .where(
+            ComplaintMedia.complaint_id == complaint.id,
+            ComplaintMedia.media_type == "scan_photo",
+        )
+        .order_by(ComplaintMedia.created_at.asc())
+    )
+    verification = gemini_verify_before_after_resolution(
+        before_media.raw_url if before_media else None,
+        cleaned,
+        category=complaint.category,
+        english_translation=complaint.english_translation,
+    )
+
     media = ComplaintMedia(
         complaint_id=complaint.id,
         media_type="resolution_photo",
@@ -68,13 +84,21 @@ def attach_resolution_photo(
     db.add(media)
     db.flush()
 
+    history_note = note or f"Resolution proof photo attached (pHash {blur.phash}; privacy blur applied)."
+    if verification is not None:
+        match_pct = round(verification["match_score"] * 100)
+        history_note = (
+            f"AI Before-vs-After Verification ({match_pct}% match, "
+            f"resolved={verification['is_issue_resolved']}): {verification['verification_summary']}"
+        )
+
     db.add(
         ComplaintHistory(
             complaint_id=complaint.id,
             old_status=complaint.status,
             new_status=complaint.status,
             actor_id=actor.id,
-            note=note or f"Resolution proof photo attached (pHash {blur.phash}; privacy blur applied).",
+            note=history_note,
         )
     )
     complaint.updated_at = datetime.now(timezone.utc)
@@ -88,6 +112,7 @@ def attach_resolution_photo(
         "phash": media.phash,
         "faces_blurred": blur.faces_blurred,
         "plates_blurred": blur.plates_blurred,
+        "resolution_verification": verification,
     }
 
 

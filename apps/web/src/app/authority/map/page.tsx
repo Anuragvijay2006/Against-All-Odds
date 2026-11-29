@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Wrench,
 } from "lucide-react";
+import { AuthorityShell } from "@/components/AuthorityShell";
 import {
   MapLayersResponse,
   MapPinItem,
@@ -100,62 +101,13 @@ export default function AuthorityMapPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 pb-16">
-      <header className="border-b border-slate-800 bg-slate-900 text-white shadow-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-300">
-              <ShieldCheck className="h-4 w-4" />
-              Phase 4 • Authority Exact GPS, Heatmap &amp; Duplicate Clusters Map
-            </div>
-            <h1 className="mt-1 text-xl font-bold tracking-tight">
-              JMC Live Infrastructure &amp; Cluster Map
-            </h1>
-            <p className="text-xs text-slate-300">
-              Signed in as {user?.full_name || "..."} ({user?.role || "guest"})
-              {layers ? ` • Mode: ${layers.mode.toUpperCase()}` : ""}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {DEMO_ACCOUNTS.map((acct) => (
-              <button
-                key={acct.email}
-                type="button"
-                onClick={() => handleRoleSwitch(acct.email, acct.pass)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                  user?.email === acct.email
-                    ? "bg-teal-500 text-slate-950"
-                    : "bg-slate-800 text-slate-200 hover:bg-slate-700"
-                }`}
-              >
-                {acct.label}
-              </button>
-            ))}
-            <Link
-              href="/authority/dashboard"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-            >
-              Dashboard &amp; Analytics
-            </Link>
-            <Link
-              href="/authority/predictions"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400"
-            >
-              Calls &amp; Predictions
-            </Link>
-            <Link
-              href="/authority"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Triage Workbench
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
+    <AuthorityShell
+      user={user}
+      openCount={layers?.pins.length}
+      subtitle={`Phase 4 • Live Infrastructure GIS Map (${layers ? layers.mode.toUpperCase() : "LOADING"} mode).`}
+      onSwitchAccount={handleRoleSwitch}
+    >
+      <div className="space-y-5">
         {errorMsg && (
           <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-xs text-rose-900">
             <strong>Error:</strong> {errorMsg}
@@ -367,7 +319,7 @@ export default function AuthorityMapPage() {
             )}
           </div>
         </section>
-      </main>
-    </div>
+      </div>
+    </AuthorityShell>
   );
 }

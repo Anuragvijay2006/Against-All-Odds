@@ -9,6 +9,10 @@ import hashlib
 import re
 
 from app.data.i18n import SUPPORTED_LANGUAGES, TRANSLATIONS
+from app.services.gemini_ai import (
+    gemini_analyze_scanner_frames,
+    gemini_compose_voice_and_translation,
+)
 
 CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     "water_leak": (
@@ -289,6 +293,41 @@ def analyze_scanner_frames(
         }
 
     ordered_cats = list(CATEGORY_KEYWORDS.keys())
+    live_vision = gemini_analyze_scanner_frames(valid_frames, lang, hint_category)
+    if live_vision is not None:
+        detected_category = live_vision["detected_category"]
+        severity = live_vision["severity"]
+        confidence = live_vision["confidence"]
+        detected_state = live_vision["detected_state"]
+        hypothesis = live_vision["damage_origin_hypothesis"] or ORIGIN_HYPOTHESES.get(detected_category)
+        safety = build_safety_alert(detected_category, severity, lang)
+        precautions = live_vision["safety_precautions"] or safety.precautions
+        is_civic = live_vision["is_civic_issue"]
+        return {
+            "detected_category": detected_category,
+            "detected_category_label": categories_dict.get(detected_category, detected_category),
+            "detected_state": detected_state,
+            "severity": severity,
+            "confidence": confidence,
+            "frames_analyzed": len(valid_frames),
+            "scan_duration_ms": scan_duration_ms,
+            "damage_origin_hypothesis": hypothesis,
+            "visual_summary": live_vision.get("visual_summary"),
+            "is_civic_issue": is_civic,
+            "ai_provider": "gemini_vision",
+            "safety_alert": {
+                "is_urgent": safety.is_urgent,
+                "prefix": safety.prefix,
+                "precautions": precautions,
+            },
+            "fallback_recommended": (not is_civic) or confidence < 0.55,
+            "fallback_prompt": (
+                TRANSLATIONS[lang]["voice_flow"]["scanner_fallback"]
+                if (not is_civic) or confidence < 0.55
+                else None
+            ),
+        }
+
     if hint_category and hint_category in ordered_cats:
         detected_category = hint_category
     else:
@@ -421,6 +460,25 @@ def compose_voice_complaint(
         en_state = STATE_LABELS.get(category, STATE_LABELS["damaged_road"])["en"]
         english_translation = f"{en_issue} ({en_state}){landmark_suffix}: {corrected}"
 
+    hypothesis = ORIGIN_HYPOTHESES.get(category)
+    live_voice = gemini_compose_voice_and_translation(
+        text_input,
+        language_code=lang,
+        scanner_category=scanner_category,
+        landmarks_text=landmarks_text,
+    )
+    if live_voice is not None:
+        corrected = live_voice["corrected_transcript"]
+        category = live_voice["detected_category"]
+        severity = live_voice["severity"]
+        issue_label = str(categories_dict.get(category, category))
+        state_map = STATE_LABELS.get(category, STATE_LABELS["damaged_road"])
+        state_label = state_map.get(lang, state_map["en"])
+        regional_complaint_text = live_voice["regional_complaint_text"]
+        english_translation = live_voice["english_translation"]
+        if live_voice.get("damage_origin_hypothesis"):
+            hypothesis = live_voice["damage_origin_hypothesis"]
+
     confirm_template = str(voice_strings["confirm_interpretation"])
     confirm_prompt = confirm_template.format(issue=issue_label, state=state_label)
     safety = build_safety_alert(category, severity, lang)
@@ -442,7 +500,7 @@ def compose_voice_complaint(
         "english_translation": english_translation,
         "confirm_prompt": confirm_prompt,
         "ready_to_submit_prompt": str(voice_strings["ready_to_submit"]),
-        "damage_origin_hypothesis": ORIGIN_HYPOTHESES.get(category),
+        "damage_origin_hypothesis": hypothesis,
         "safety_alert": {
             "is_urgent": safety.is_urgent,
             "prefix": safety.prefix,

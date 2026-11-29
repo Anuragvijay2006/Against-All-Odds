@@ -718,3 +718,131 @@ export async function unmergeDuplicateCluster(
     body: JSON.stringify({ complaint_id: complaintId, note }),
   });
 }
+
+// --- Phase 4: Dual Interactive Civic Map (Citizen approx/voice vs Authority exact/heatmap/clusters) ---
+
+export interface MapPinItem {
+  id: string;
+  ward_id: string;
+  category: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  status: string;
+  lat: number;
+  lng: number;
+  location_precision: "exact" | "approximate";
+  privacy_radius_meters: number;
+  landmarks_text: string | null;
+  language_code: string;
+  regional_complaint_text: string;
+  safety_precautions: string[];
+  is_own_complaint: boolean;
+  created_at: string;
+  english_translation?: string;
+  priority_score?: number;
+  authenticity_score?: number;
+  authenticity_flags?: string[];
+  parent_cluster_id?: string | null;
+  assigned_department?: string | null;
+}
+
+export interface MapClusterMarker {
+  primary_complaint_id: string;
+  ward_id: string;
+  category: string;
+  severity: string;
+  status: string;
+  priority_score: number;
+  cluster_size: number;
+  retained_ids: string[];
+  lat: number;
+  lng: number;
+  landmarks_text: string | null;
+}
+
+export interface MapHeatmapPoint {
+  complaint_id: string;
+  ward_id: string;
+  category: string;
+  lat: number;
+  lng: number;
+  weight: number;
+  risk_level: "red" | "orange" | "green";
+}
+
+export interface MapInfraAsset {
+  id: string;
+  ward_id: string;
+  asset_type: string;
+  name: string;
+  condition_score: number;
+  lat: number;
+  lng: number;
+}
+
+export interface MapLayersResponse {
+  mode: "citizen" | "authority";
+  privacy_policy: string;
+  density: RogDensityResponse;
+  pins: MapPinItem[];
+  clusters: MapClusterMarker[];
+  heatmap_points: MapHeatmapPoint[];
+  assets: MapInfraAsset[];
+}
+
+export interface MapVoiceSummaryResponse {
+  ward_id: string;
+  ward_label: string;
+  language_code: string;
+  speech_locale: string;
+  risk_level: "red" | "orange" | "green";
+  active_count: number;
+  urgent_count: number;
+  top_category: string;
+  top_category_label: string;
+  voice_summary_text: string;
+}
+
+export interface ReverseGeocodeResponse {
+  ward_id: string;
+  ward_name: string;
+  city: string;
+  state: string;
+  distance_km: number;
+  suggested_landmark: string;
+  provider: string;
+}
+
+export async function fetchMapLayers(
+  token: string,
+  filters?: { wardId?: string; category?: string; status?: string }
+) {
+  const params = new URLSearchParams();
+  if (filters?.wardId && filters.wardId !== "ALL") params.set("ward_id", filters.wardId);
+  if (filters?.category && filters.category !== "ALL") params.set("category", filters.category);
+  if (filters?.status && filters.status !== "ALL") params.set("status", filters.status);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiFetch<MapLayersResponse>(`/api/v1/map/layers${qs}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function fetchMapVoiceSummary(
+  token: string,
+  wardId?: string,
+  languageCode?: string
+) {
+  const params = new URLSearchParams();
+  if (wardId && wardId !== "ALL") params.set("ward_id", wardId);
+  if (languageCode) params.set("language_code", languageCode);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiFetch<MapVoiceSummaryResponse>(`/api/v1/map/voice-summary${qs}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function reverseGeocodePin(token: string, lat: number, lng: number) {
+  return apiFetch<ReverseGeocodeResponse>(
+    `/api/v1/map/reverse-geocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+}

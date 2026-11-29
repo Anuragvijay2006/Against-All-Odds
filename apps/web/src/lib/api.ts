@@ -846,3 +846,134 @@ export async function reverseGeocodePin(token: string, lat: number, lng: number)
     { headers: { Authorization: `Bearer ${token}` } }
   );
 }
+
+// --- Phase 5: Authority Dashboard, Visual Analytics & Submitted -> Resolved Workflow ---
+
+export interface AuthorityDashboardKpis {
+  total_complaints: number;
+  open_complaints: number;
+  in_progress_count: number;
+  resolved_count: number;
+  resolution_rate: number;
+  avg_resolution_hours: number;
+  sla_breach_count: number;
+  resolution_photos_count: number;
+  clustered_duplicates_saved: number;
+}
+
+export interface AuthorityWorkflowItem {
+  id: string;
+  ward_id: string;
+  ward_name: string;
+  parent_cluster_id: string | null;
+  clustered_duplicates_count: number;
+  category: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  status: string;
+  priority_score: number;
+  assigned_department: string | null;
+  lat: number;
+  lng: number;
+  landmarks_text: string | null;
+  regional_complaint_text: string;
+  english_translation: string;
+  authenticity_score: number;
+  sla_hours: number;
+  age_hours: number;
+  is_sla_breached: boolean;
+  has_resolution_photo: boolean;
+  allowed_next_statuses: string[];
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+  media: (TriageMediaItem & { created_at: string })[];
+  history: ComplaintHistoryItem[];
+}
+
+export interface AuthorityDashboardResponse {
+  kpis: AuthorityDashboardKpis;
+  analytics: {
+    by_status: { status: string; count: number }[];
+    by_category: { category: string; total: number; resolved: number; open: number }[];
+    by_severity: { severity: string; count: number }[];
+    by_ward: {
+      ward_id: string;
+      ward_name: string;
+      total: number;
+      resolved: number;
+      open: number;
+      resolution_rate: number;
+      density_level: "red" | "orange" | "green";
+      density_score: number;
+    }[];
+    by_department: { department: string; total: number; open: number; resolved: number }[];
+    trend_series: { date: string; label: string; submitted: number; resolved: number }[];
+  };
+  filters: {
+    departments: string[];
+    statuses: string[];
+  };
+  items: AuthorityWorkflowItem[];
+}
+
+export async function fetchAuthorityDashboard(
+  token: string,
+  filters?: { wardId?: string; department?: string; status?: string }
+) {
+  const params = new URLSearchParams();
+  if (filters?.wardId && filters.wardId !== "ALL") params.set("ward_id", filters.wardId);
+  if (filters?.department && filters.department !== "ALL")
+    params.set("department", filters.department);
+  if (filters?.status && filters.status !== "ALL") params.set("status", filters.status);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiFetch<AuthorityDashboardResponse>(`/api/v1/authority/dashboard${qs}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function updateComplaintWorkflowStatus(
+  token: string,
+  complaintId: string,
+  payload: {
+    new_status: string;
+    assigned_department?: string;
+    note?: string;
+    resolution_photo_data_url?: string;
+    sync_cluster?: boolean;
+  }
+) {
+  return apiFetch<{
+    complaint_id: string;
+    old_status: string;
+    new_status: string;
+    assigned_department: string | null;
+    resolved_at: string | null;
+    citizen_points_awarded: number;
+    synced_cluster_ids: string[];
+    allowed_next_statuses: string[];
+  }>(`/api/v1/authority/complaints/${encodeURIComponent(complaintId)}/status`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function uploadResolutionPhoto(
+  token: string,
+  complaintId: string,
+  photoDataUrl: string,
+  note?: string
+) {
+  return apiFetch<{
+    complaint_id: string;
+    media_id: string;
+    media_type: string;
+    url: string;
+    privacy_blurred: boolean;
+    phash: string;
+  }>(`/api/v1/authority/complaints/${encodeURIComponent(complaintId)}/resolution-photo`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ photo_data_url: photoDataUrl, note }),
+  });
+}

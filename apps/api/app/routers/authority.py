@@ -17,6 +17,11 @@ from app.services.authenticity_triage import (
     triage_existing_complaint,
     unmerge_complaint_from_cluster,
 )
+from app.services.authority_workflow import (
+    attach_resolution_photo,
+    build_authority_dashboard,
+    transition_complaint_status,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["phase3-authenticity-triage"])
 
@@ -43,6 +48,21 @@ class ClusterMergeRequest(BaseModel):
 
 class ClusterUnmergeRequest(BaseModel):
     complaint_id: str = Field(min_length=4, max_length=32)
+    note: str | None = Field(default=None, max_length=300)
+
+
+class StatusTransitionRequest(BaseModel):
+    new_status: str = Field(
+        pattern="^(Submitted|Under Review|Assigned|In Progress|Resolved|Reopened)$"
+    )
+    assigned_department: str | None = Field(default=None, max_length=80)
+    note: str | None = Field(default=None, max_length=500)
+    resolution_photo_data_url: str | None = Field(default=None, max_length=2_000_000)
+    sync_cluster: bool = True
+
+
+class ResolutionPhotoRequest(BaseModel):
+    photo_data_url: str = Field(min_length=24, max_length=2_000_000)
     note: str | None = Field(default=None, max_length=300)
 
 
@@ -274,3 +294,73 @@ def unmerge_duplicate_cluster(
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.get("/authority/dashboard")
+def get_authority_dashboard(
+    ward_id: str | None = Query(default=None),
+    department: str | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    _officer: User = Depends(require_roles("authority", "admin")),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Phase 5 Authority Dashboard: KPIs, visual analytics series, and workflow queue."""
+    return build_authority_dashboard(
+        db,
+        ward_id=ward_id,
+        department=department,
+        status_filter=status_filter,
+    )
+
+
+@router.patch("/authority/complaints/{complaint_id}/status")
+def update_complaint_workflow_status(
+    complaint_id: str,
+    payload: StatusTransitionRequest,
+    officer: User = Depends(require_roles("authority", "admin")),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Advance complaint along Submitted -> Resolved (requiring resolution_photo) or Reopened."""
+    complaint = db.get(Complaint, complaint_id)
+    if complaint is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Complaint not found.")
+
+    try:
+        return transition_complaint_status(
+            db,
+            complaint=complaint,
+            officer=officer,
+            new_status=payload.new_status,
+            assigned_department=payload.assigned_department,
+            note=payload.note,
+            resolution_photo_data_url=payload.resolution_photo_data_url,
+            sync_cluster=payload.sync_cluster,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post("/authority/complaints/{complaint_id}/resolution-photo")
+def upload_resolution_photo(
+    complaint_id: str,
+    payload: ResolutionPhotoRequest,
+    officer: User = Depends(require_roles("authority", "admin")),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Attach an after-repair resolution photo (with privacy blur & pHash) to a complaint."""
+    complaint = db.get(Complaint, complaint_id)
+    if complaint is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Complaint not found.")
+
+    try:
+        res = attach_resolution_photo(
+            db,
+            complaint=complaint,
+            photo_data_url=payload.photo_data_url,
+            actor=officer,
+            note=payload.note,
+        )
+        db.commit()
+        return {"complaint_id": complaint.id, **res}
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

@@ -244,6 +244,25 @@ export default function MyComplaintsScreen() {
                         </ul>
                       </div>
                     )}
+
+                    {selectedDetail.media &&
+                      selectedDetail.media.some((m) => m.media_type === "resolution_photo") && (
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5">
+                          <div className="mb-1 text-[11px] font-bold text-emerald-900">
+                            Resolution Proof Photo (After Repair)
+                          </div>
+                          {selectedDetail.media
+                            .filter((m) => m.media_type === "resolution_photo")
+                            .map((m) => (
+                              <img
+                                key={m.id}
+                                src={m.url}
+                                alt={`Resolution proof for ${selectedDetail.id}`}
+                                className="h-32 w-full rounded-lg bg-slate-900 object-contain"
+                              />
+                            ))}
+                        </div>
+                      )}
                   </div>
                 )}
               </div>

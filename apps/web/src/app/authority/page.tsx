@@ -241,6 +241,12 @@ export default function AuthorityTriagePage() {
               </button>
             ))}
             <Link
+              href="/authority/dashboard"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              Dashboard &amp; Analytics
+            </Link>
+            <Link
               href="/authority/map"
               className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700"
             >

@@ -329,6 +329,7 @@ export default function ProblemScannerScreen() {
         </div>
 
         <FiveSecondScanner
+          autoStart
           initialCategory={category}
           onScanComplete={handleScanComplete}
           onManualCategoryChange={(cat) => {

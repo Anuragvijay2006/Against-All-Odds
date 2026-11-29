@@ -139,6 +139,12 @@ export default function AuthorityMapPage() {
               Dashboard &amp; Analytics
             </Link>
             <Link
+              href="/authority/predictions"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+            >
+              Calls &amp; Predictions
+            </Link>
+            <Link
               href="/authority"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
             >

@@ -1,16 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  CheckCircle2,
   Clock,
   FileText,
+  PhoneCall,
   Plus,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
   Trash2,
 } from "lucide-react";
-import { ComplaintItem, fetchComplaintDetail } from "@/lib/api";
+import {
+  ComplaintItem,
+  ResolutionFeedbackCallItem,
+  fetchComplaintDetail,
+  fetchMyFeedbackCalls,
+  respondFeedbackCall,
+} from "@/lib/api";
 import { useCitizen } from "@/lib/citizenContext";
 
 export default function MyComplaintsScreen() {
@@ -23,6 +32,7 @@ export default function MyComplaintsScreen() {
     isSyncing,
     syncNow,
     deleteDraft,
+    refreshComplaints,
   } = useCitizen();
 
   const [filterMine, setFilterMine] = useState(false);
@@ -30,6 +40,42 @@ export default function MyComplaintsScreen() {
     null
   );
   const [loadingDetailId, setLoadingDetailId] = useState<string | null>(null);
+  const [feedbackCalls, setFeedbackCalls] = useState<ResolutionFeedbackCallItem[]>([]);
+  const [callNotice, setCallNotice] = useState<string | null>(null);
+  const [busyCallId, setBusyCallId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token || isOffline) return;
+    fetchMyFeedbackCalls(token)
+      .then((res) => setFeedbackCalls(res.calls))
+      .catch(() => {
+        /* ignore offline */
+      });
+  }, [token, isOffline]);
+
+  async function handleCallDecision(callId: string, satisfied: boolean) {
+    if (!token || isOffline) return;
+    setBusyCallId(callId);
+    setCallNotice(null);
+    try {
+      const res = await respondFeedbackCall(token, callId, {
+        satisfied,
+        rating: satisfied ? 5 : 1,
+      });
+      setCallNotice(
+        res.auto_reopened
+          ? `Report ${res.call.complaint_id} automatically reopened for inspection.`
+          : `Confirmed fixed! +${res.citizen_points_awarded} Civic Points awarded.`
+      );
+      const refreshed = await fetchMyFeedbackCalls(token);
+      setFeedbackCalls(refreshed.calls);
+      await refreshComplaints();
+    } catch {
+      /* ignore */
+    } finally {
+      setBusyCallId(null);
+    }
+  }
 
   const shellStrings = bundle?.strings.citizen_shell;
   const visibleComplaints = filterMine
@@ -76,6 +122,49 @@ export default function MyComplaintsScreen() {
           New Report
         </Link>
       </div>
+
+      {/* Pending Automated Resolution-Feedback Calls */}
+      {feedbackCalls.some((c) => c.call_status === "queued") && (
+        <section className="rounded-2xl border border-teal-300 bg-teal-50 p-4 space-y-2.5 text-xs">
+          <div className="flex items-center gap-2 font-bold text-teal-950">
+            <PhoneCall className="h-4 w-4 text-teal-700" />
+            <span>Resolution Verification Call</span>
+          </div>
+          {callNotice && (
+            <div className="rounded-xl bg-white px-3 py-2 font-semibold text-teal-900">
+              {callNotice}
+            </div>
+          )}
+          {feedbackCalls
+            .filter((c) => c.call_status === "queued")
+            .map((call) => (
+              <div key={call.id} className="rounded-xl border border-teal-200 bg-white p-3 space-y-2">
+                <div className="font-mono font-bold text-teal-700">{call.complaint_id}</div>
+                <p className="text-slate-800">{call.prompt_script}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busyCallId === call.id}
+                    onClick={() => handleCallDecision(call.id, true)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Yes, Fixed (+10 pts)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyCallId === call.id}
+                    onClick={() => handleCallDecision(call.id, false)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    No, Reopen Issue
+                  </button>
+                </div>
+              </div>
+            ))}
+        </section>
+      )}
 
       {/* IndexedDB Pending Offline Drafts */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -150,3 +150,23 @@ class RewardLedger(Base):
     reason: Mapped[str] = mapped_column(String(200), nullable=False)
     milestone_unlocked: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class ResolutionFeedbackCall(Base):
+    __tablename__ = "resolution_feedback_calls"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    complaint_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("complaints.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    citizen_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    language_code: Mapped[str] = mapped_column(String(16), nullable=False, default="hi")
+    call_provider: Mapped[str] = mapped_column(String(32), nullable=False, default="mock_exotel")
+    call_status: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
+    prompt_script: Mapped[str] = mapped_column(Text, nullable=False)
+    dtmf_or_voice_reply: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    citizen_satisfied: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    auto_reopened: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

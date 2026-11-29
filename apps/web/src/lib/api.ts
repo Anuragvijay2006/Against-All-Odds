@@ -977,3 +977,142 @@ export async function uploadResolutionPhoto(
     body: JSON.stringify({ photo_data_url: photoDataUrl, note }),
   });
 }
+
+// --- Phase 6: Automated Resolution-Feedback Calls + Seasonal/Weather Predictive Failure Engine ---
+
+export interface WardForecast {
+  alert_id: string | null;
+  ward_id: string;
+  ward_name: string;
+  risk_level: "red" | "orange" | "green";
+  risk_score: number;
+  predicted_issue: string;
+  failure_chain: string[];
+  weather_trigger: string;
+  confidence: number;
+  recommended_preventive_action: string;
+  active_complaint_count: number;
+  lowest_asset_condition: number;
+  linked_asset_ids: string[];
+}
+
+export interface PredictiveEngineResponse {
+  weather_context: {
+    season: string;
+    season_label: string;
+    rainfall_mm_24h: number;
+    temp_c: number;
+    humidity_pct: number;
+    wind_kmh: number;
+    weather_trigger: string;
+    provider: string;
+  };
+  summary: {
+    total_wards: number;
+    red_alerts: number;
+    orange_alerts: number;
+    green_alerts: number;
+    persisted: boolean;
+  };
+  forecasts: WardForecast[];
+}
+
+export interface ResolutionFeedbackCallItem {
+  id: string;
+  complaint_id: string;
+  citizen_id: string;
+  ward_id: string | null;
+  category: string | null;
+  landmarks_text: string | null;
+  complaint_status: string | null;
+  language_code: string;
+  speech_locale: string;
+  call_provider: string;
+  call_status: "queued" | "ringing" | "completed" | "reopened_by_citizen" | "no_answer";
+  prompt_script: string;
+  dtmf_or_voice_reply: string | null;
+  citizen_satisfied: boolean | null;
+  rating: number | null;
+  auto_reopened: boolean;
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface AuthorityFeedbackCallsResponse {
+  kpis: {
+    total_calls: number;
+    queued_calls: number;
+    completed_calls: number;
+    reopened_count: number;
+    satisfaction_rate: number;
+  };
+  resolved_without_call_ids: string[];
+  calls: ResolutionFeedbackCallItem[];
+}
+
+export async function fetchAuthorityPredictions(token: string, season = "auto") {
+  return apiFetch<PredictiveEngineResponse>(
+    `/api/v1/authority/predictions?season=${encodeURIComponent(season)}`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+}
+
+export async function runPredictiveFailureEngine(
+  token: string,
+  payload: {
+    season: string;
+    rainfall_mm_override?: number | null;
+    temp_c_override?: number | null;
+    persist?: boolean;
+  }
+) {
+  return apiFetch<PredictiveEngineResponse>("/api/v1/authority/predictions/run", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchAuthorityFeedbackCalls(token: string) {
+  return apiFetch<AuthorityFeedbackCallsResponse>("/api/v1/authority/feedback-calls", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function triggerFeedbackCall(token: string, complaintId: string) {
+  return apiFetch<{ call: ResolutionFeedbackCallItem }>(
+    `/api/v1/authority/complaints/${encodeURIComponent(complaintId)}/feedback-call`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+}
+
+export async function fetchMyFeedbackCalls(token: string) {
+  return apiFetch<{ calls: ResolutionFeedbackCallItem[] }>("/api/v1/feedback-calls/me", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function respondFeedbackCall(
+  token: string,
+  callId: string,
+  payload: {
+    satisfied: boolean;
+    rating?: number;
+    dtmf_or_voice_reply?: string;
+    citizen_note?: string;
+  }
+) {
+  return apiFetch<{
+    call: ResolutionFeedbackCallItem;
+    complaint_status: string;
+    auto_reopened: boolean;
+    citizen_points_awarded: number;
+  }>(`/api/v1/feedback-calls/${encodeURIComponent(callId)}/respond`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+}

@@ -120,3 +120,19 @@ CREATE TABLE IF NOT EXISTS reward_ledger (
     milestone_unlocked VARCHAR(80),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS resolution_feedback_calls (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    complaint_id VARCHAR(32) NOT NULL REFERENCES complaints(id) ON DELETE CASCADE,
+    citizen_id UUID NOT NULL REFERENCES users(id),
+    language_code VARCHAR(16) NOT NULL DEFAULT 'hi',
+    call_provider VARCHAR(32) NOT NULL DEFAULT 'mock_exotel',
+    call_status VARCHAR(24) NOT NULL DEFAULT 'queued' CHECK (call_status IN ('queued', 'ringing', 'completed', 'reopened_by_citizen', 'no_answer')),
+    prompt_script TEXT NOT NULL,
+    dtmf_or_voice_reply VARCHAR(120),
+    citizen_satisfied BOOLEAN,
+    rating INTEGER CHECK (rating IS NULL OR (rating BETWEEN 1 AND 5)),
+    auto_reopened BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ
+);

@@ -17,6 +17,7 @@ from app.db.models import (
     Ward,
 )
 from app.services.authenticity_triage import apply_privacy_blur, compute_rog_density
+from app.services.feedback_calls import schedule_resolution_feedback_call
 from app.services.rewards import award_citizen_points
 from app.services.voice_scanner import SLA_HOURS_BY_SEVERITY
 
@@ -191,6 +192,7 @@ def transition_complaint_status(
     )
 
     points_awarded = 0
+    feedback_call_id: str | None = None
     if new_status == "Resolved":
         points_awarded = _award_resolution_bonus_once(
             db,
@@ -198,6 +200,13 @@ def transition_complaint_status(
             points_delta=25,
             reason="Reported civic issue resolved by municipal authority",
         )
+        queued_call = schedule_resolution_feedback_call(
+            db,
+            complaint=complaint,
+            actor=officer,
+            force_new=False,
+        )
+        feedback_call_id = queued_call.id
 
     synced_cluster_ids: list[str] = []
     if new_status == "Resolved" and sync_cluster:
@@ -243,6 +252,7 @@ def transition_complaint_status(
         "resolved_at": complaint.resolved_at.isoformat() if complaint.resolved_at else None,
         "resolution_photo": attached_photo,
         "citizen_points_awarded": points_awarded,
+        "feedback_call_id": feedback_call_id,
         "synced_cluster_ids": synced_cluster_ids,
         "allowed_next_statuses": list(ALLOWED_TRANSITIONS.get(complaint.status, ())),
     }

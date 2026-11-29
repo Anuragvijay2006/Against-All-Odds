@@ -9,6 +9,7 @@ from app.db.models import (
     ComplaintHistory,
     InfrastructureAsset,
     PredictiveAlert,
+    ResolutionFeedbackCall,
     RewardLedger,
     User,
     Ward,
@@ -392,4 +393,19 @@ def seed_initial_data(db: Session) -> None:
         ),
     ]
     db.add_all(rewards)
+
+    sample_call = ResolutionFeedbackCall(
+        complaint_id="CVI-2026-0105",
+        citizen_id=citizen.id,
+        language_code="hi",
+        call_provider="mock_exotel",
+        call_status="queued",
+        prompt_script=(
+            "नमस्ते! यह सिविक वॉइस इंटेलिजेंस की ओर से सत्यापन कॉल है। आपकी शिकायत CVI-2026-0105 "
+            "(कचरे का ढेर, Haldiyon Ka Rasta Corner, Johari Bazaar) को समाधान हो गया चिह्नित किया गया है। "
+            "यदि समस्या ठीक हो गई है तो 1 दबाएं; यदि समस्या अभी भी बनी है तो पुनः खोलने के लिए 2 दबाएं।"
+        ),
+        created_at=now - timedelta(days=1),
+    )
+    db.add(sample_call)
     db.commit()

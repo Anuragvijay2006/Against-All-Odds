@@ -208,8 +208,17 @@ export default function CitizenHomePage() {
 
       {/* Quick Demo Role Switcher */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Demo Account Switcher
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Demo Account Switcher
+          </div>
+          <Link
+            href="/authority"
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-teal-300 hover:bg-slate-800"
+          >
+            Authority Triage Workbench
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
         <div className="mt-2.5 flex flex-wrap gap-2">
           {DEMO_ACCOUNTS.map((acct) => {

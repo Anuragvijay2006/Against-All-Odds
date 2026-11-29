@@ -17,6 +17,7 @@ from app.db.models import (
     Ward,
 )
 from app.db.session import get_db
+from app.services.authenticity_triage import process_submission_triage
 from app.services.rewards import award_citizen_points
 
 router = APIRouter(prefix="/api/v1", tags=["citizen-offline"])
@@ -256,6 +257,8 @@ def _serialize_complaint(
                     "id": m.id,
                     "media_type": m.media_type,
                     "url": m.blurred_url or m.raw_url,
+                    "privacy_blurred": bool(m.blurred_url),
+                    "phash": m.phash,
                     "created_at": m.created_at.isoformat(),
                 }
                 for m in media_rows
@@ -337,15 +340,6 @@ def _persist_draft(
     db.add(complaint)
     db.flush()
 
-    if draft.media_data_url:
-        db.add(
-            ComplaintMedia(
-                complaint_id=complaint.id,
-                media_type="scan_photo",
-                raw_url=draft.media_data_url,
-            )
-        )
-
     sync_note = (
         f"Synced from offline draft ({scanner_mode}, {location_source})"
         if draft.client_draft_id
@@ -359,6 +353,14 @@ def _persist_draft(
             actor_id=current_user.id,
             note=sync_note,
         )
+    )
+
+    process_submission_triage(
+        db,
+        complaint=complaint,
+        ward=ward,
+        media_urls=[draft.media_data_url] if draft.media_data_url else [],
+        actor_id=current_user.id,
     )
 
     if current_user.role == "citizen":

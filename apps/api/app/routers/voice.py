@@ -14,6 +14,7 @@ from app.db.models import (
     User,
 )
 from app.db.session import get_db
+from app.services.authenticity_triage import process_submission_triage
 from app.services.rewards import award_citizen_points
 from app.routers.citizen import (
     ALLOWED_CATEGORIES,
@@ -190,16 +191,6 @@ def submit_voice_flow_complaint(
     db.add(complaint)
     db.flush()
 
-    for frame in payload.frames[:3]:
-        if frame and len(frame.strip()) >= 24:
-            db.add(
-                ComplaintMedia(
-                    complaint_id=complaint.id,
-                    media_type="scan_photo",
-                    raw_url=frame,
-                )
-            )
-
     if payload.raw_audio_ref:
         db.add(
             ComplaintMedia(
@@ -217,6 +208,14 @@ def submit_voice_flow_complaint(
             actor_id=current_user.id,
             note=f"Submitted via 4-step Voice Flow + Scanner ({payload.scanner_mode}, {location_source})",
         )
+    )
+
+    triage_summary = process_submission_triage(
+        db,
+        complaint=complaint,
+        ward=ward,
+        media_urls=payload.frames[:3],
+        actor_id=current_user.id,
     )
 
     points_awarded = 0
@@ -258,5 +257,6 @@ def submit_voice_flow_complaint(
                 "precautions": safety.precautions,
             },
         },
+        "triage": triage_summary,
         "complaint": _serialize_complaint(complaint, current_user),
     }

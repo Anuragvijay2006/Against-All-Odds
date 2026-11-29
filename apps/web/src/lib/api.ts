@@ -472,3 +472,249 @@ export async function submitVoiceComplaint(
     }
   );
 }
+
+// --- Phase 3: Authenticity Triage, Privacy Blurring, Duplicate Clustering & R/O/G Density ---
+
+export interface RogHotspot {
+  cluster_id: string;
+  risk_level: "red" | "orange" | "green";
+  category: string;
+  complaint_count: number;
+  lat: number;
+  lng: number;
+  location_precision: string;
+  landmarks_text: string | null;
+  retained_complaint_ids?: string[];
+}
+
+export interface RogWardDensity {
+  ward_id: string;
+  ward_name: string;
+  city: string;
+  center_lat: number;
+  center_lng: number;
+  density_level: "red" | "orange" | "green";
+  density_score: number;
+  active_complaints: number;
+  total_complaints: number;
+  critical_high_count: number;
+  duplicate_cluster_count: number;
+  predictive_risk_level: "red" | "orange" | "green";
+  category_breakdown: Record<string, number>;
+  hotspots: RogHotspot[];
+  avg_authenticity_score?: number;
+  flagged_count?: number;
+}
+
+export interface RogDensityResponse {
+  summary: {
+    total_wards: number;
+    red_wards: number;
+    orange_wards: number;
+    green_wards: number;
+  };
+  wards: RogWardDensity[];
+}
+
+export interface TriageMediaItem {
+  id: string;
+  media_type: string;
+  url: string;
+  privacy_blurred: boolean;
+  phash: string | null;
+}
+
+export interface AuthenticityCheckItem {
+  check: string;
+  status: "pass" | "warn" | "fail";
+  detail: string;
+}
+
+export interface TriageComplaintItem {
+  id: string;
+  ward_id: string;
+  parent_cluster_id: string | null;
+  clustered_duplicates_count: number;
+  category: string;
+  severity: "low" | "moderate" | "high" | "critical";
+  status: string;
+  priority_score: number;
+  lat: number;
+  lng: number;
+  landmarks_text: string | null;
+  scanner_mode: string;
+  location_source: string;
+  regional_complaint_text: string;
+  english_translation: string;
+  authenticity_score: number;
+  authenticity_verdict: "verified" | "review_needed" | "flagged";
+  authenticity_flags: string[];
+  authenticity_checks: AuthenticityCheckItem[];
+  assigned_department: string | null;
+  created_at: string;
+  media: TriageMediaItem[];
+}
+
+export interface DuplicateClusterMember {
+  id: string;
+  category: string;
+  severity: string;
+  status: string;
+  is_primary: boolean;
+  english_translation: string;
+  regional_complaint_text: string;
+  lat: number;
+  lng: number;
+  created_at: string;
+}
+
+export interface DuplicateCluster {
+  primary_complaint_id: string;
+  ward_id: string;
+  category: string;
+  severity: string;
+  status: string;
+  priority_score: number;
+  landmarks_text: string | null;
+  cluster_size: number;
+  retained_ids: string[];
+  members: DuplicateClusterMember[];
+}
+
+export interface DuplicateCandidatePair {
+  suggested_primary_id: string;
+  candidate_duplicate_id: string;
+  ward_id: string;
+  distance_meters: number;
+  match_reasons: string[];
+  primary_summary: string;
+  duplicate_summary: string;
+}
+
+export interface AuthorityTriageResponse {
+  counts: {
+    total: number;
+    filtered: number;
+    verified: number;
+    review_needed: number;
+    flagged: number;
+    active_clusters: number;
+    candidate_duplicates: number;
+  };
+  density: RogDensityResponse;
+  clusters: {
+    active_clusters: DuplicateCluster[];
+    candidate_pairs: DuplicateCandidatePair[];
+  };
+  items: TriageComplaintItem[];
+}
+
+export interface PrivacyBlurPreviewResponse {
+  phash: string;
+  blurred_url: string;
+  faces_blurred: number;
+  plates_blurred: number;
+  flags: string[];
+  regions: {
+    kind: "face" | "license_plate";
+    x_pct: number;
+    y_pct: number;
+    w_pct: number;
+    h_pct: number;
+    confidence: number;
+  }[];
+}
+
+export async function fetchRogDensity(token: string, wardId?: string) {
+  const qs = wardId && wardId !== "ALL" ? `?ward_id=${encodeURIComponent(wardId)}` : "";
+  return apiFetch<RogDensityResponse>(`/api/v1/triage/density${qs}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function fetchAuthorityTriage(
+  token: string,
+  wardId?: string,
+  verdict?: string
+) {
+  const params = new URLSearchParams();
+  if (wardId && wardId !== "ALL") params.set("ward_id", wardId);
+  if (verdict && verdict !== "ALL") params.set("verdict", verdict);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiFetch<AuthorityTriageResponse>(`/api/v1/authority/triage${qs}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function runComplaintTriage(
+  token: string,
+  complaintId: string,
+  payload: {
+    redact_faces?: boolean;
+    redact_plates?: boolean;
+    override_verdict?: "verified" | "flagged" | null;
+    note?: string;
+  }
+) {
+  return apiFetch<{
+    complaint_id: string;
+    authenticity_score: number;
+    verdict: string;
+    flags: string[];
+  }>(`/api/v1/authority/triage/${encodeURIComponent(complaintId)}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function previewPrivacyBlur(
+  token: string,
+  payload: {
+    media_data_url: string;
+    category: string;
+    redact_faces?: boolean;
+    redact_plates?: boolean;
+  }
+) {
+  return apiFetch<PrivacyBlurPreviewResponse>("/api/v1/authority/privacy-blur", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function mergeDuplicateCluster(
+  token: string,
+  primaryId: string,
+  childIds: string[],
+  note?: string
+) {
+  return apiFetch<{
+    primary_complaint_id: string;
+    merged_ids: string[];
+    retained_member_ids: string[];
+    cluster_size: number;
+    updated_priority_score: number;
+  }>("/api/v1/authority/clusters/merge", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ primary_id: primaryId, child_ids: childIds, note }),
+  });
+}
+
+export async function unmergeDuplicateCluster(
+  token: string,
+  complaintId: string,
+  note?: string
+) {
+  return apiFetch<{
+    complaint_id: string;
+    previous_cluster_id: string | null;
+    detached: boolean;
+  }>("/api/v1/authority/clusters/unmerge", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ complaint_id: complaintId, note }),
+  });
+}

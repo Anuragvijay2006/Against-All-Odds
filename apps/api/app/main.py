@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.db.seed import seed_initial_data
 from app.db.session import SessionLocal, init_db
-from app.routers import auth, citizen, civic, i18n, rewards, voice
+from app.routers import auth, authority, citizen, civic, i18n, rewards, voice
 
 settings = get_settings()
 
@@ -39,6 +39,7 @@ app.include_router(civic.router)
 app.include_router(citizen.router)
 app.include_router(voice.router)
 app.include_router(rewards.router)
+app.include_router(authority.router)
 
 
 @app.get("/health")

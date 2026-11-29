@@ -112,6 +112,10 @@ interface CitizenContextValue {
   syncNow: () => Promise<void>;
   deleteDraft: (clientDraftId: string) => Promise<void>;
   clearSyncNotice: () => void;
+  largeText: boolean;
+  highContrast: boolean;
+  setLargeText: (next: boolean) => void;
+  setHighContrast: (next: boolean) => void;
 }
 
 const CitizenContext = createContext<CitizenContextValue | null>(null);
@@ -132,9 +136,39 @@ export function CitizenProvider({ children }: { children: React.ReactNode }) {
   const [apiError, setApiError] = useState<string | null>(null);
   const [lastSyncNotice, setLastSyncNotice] = useState<string | null>(null);
   const [voiceNote, setVoiceNote] = useState<VoiceHandoffNote | null>(null);
+  const [largeText, setLargeTextState] = useState<boolean>(false);
+  const [highContrast, setHighContrastState] = useState<boolean>(false);
 
   const syncingRef = useRef(false);
   const isOffline = !isNetworkOnline || simulateOffline;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = window.localStorage.getItem("cvi_a11y_prefs");
+      if (saved) {
+        const parsed = JSON.parse(saved) as { largeText?: boolean; highContrast?: boolean };
+        if (typeof parsed.largeText === "boolean") setLargeTextState(parsed.largeText);
+        if (typeof parsed.highContrast === "boolean") setHighContrastState(parsed.highContrast);
+      }
+    } catch {
+      /* ignore localStorage parse issues */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.dataset.textSize = largeText ? "large" : "normal";
+    document.documentElement.dataset.contrast = highContrast ? "high" : "standard";
+    try {
+      window.localStorage.setItem(
+        "cvi_a11y_prefs",
+        JSON.stringify({ largeText, highContrast })
+      );
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [largeText, highContrast]);
 
   const reloadDrafts = useCallback(async () => {
     const items = await listOfflineDrafts();
@@ -499,6 +533,10 @@ export function CitizenProvider({ children }: { children: React.ReactNode }) {
       syncNow,
       deleteDraft,
       clearSyncNotice: () => setLastSyncNotice(null),
+      largeText,
+      highContrast,
+      setLargeText: setLargeTextState,
+      setHighContrast: setHighContrastState,
     }),
     [
       token,
@@ -525,6 +563,8 @@ export function CitizenProvider({ children }: { children: React.ReactNode }) {
       applyServerPointsUpdate,
       syncNow,
       deleteDraft,
+      largeText,
+      highContrast,
     ]
   );
 

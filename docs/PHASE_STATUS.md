@@ -13,7 +13,7 @@
 | **Phase 4** | Dual Interactive Civic Map (Citizen approx/voice vs. Authority exact/heatmap/clusters) | Track B (Phase 4) | `feat/phase4-civic-map` | **Done** |
 | **Phase 5** | Authority Dashboard, Visual Analytics, `Submitted -> Resolved` workflow, resolution photos | Track B (Phase 5) | `feat/phase5-authority-dashboard` | **Done** |
 | **Phase 6** | Automated Resolution-Feedback Calls + Seasonal/Weather Predictive Failure Engine | Track B (Phase 6) | `feat/phase6-calls-prediction` | **Done** |
-| **Phase 7** | Citizen Rewards Profile (points, history, milestones), accessibility & E2E verification | Unassigned | `feat/phase7-rewards-qa` | Planned |
+| **Phase 7** | Citizen Rewards Profile (points, history, milestones), accessibility & E2E verification | Track A (Phase 7) | `feat/phase7-rewards-qa` | **Done** |
 
 ## Current Active API Endpoints (Do Not Break)
 - `GET /health`

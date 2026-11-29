@@ -1,6 +1,6 @@
 "use client";
 
-import { Globe, RefreshCw, UserCheck, Wifi, WifiOff } from "lucide-react";
+import { Eye, Globe, RefreshCw, Type, UserCheck, Wifi, WifiOff } from "lucide-react";
 import { DEMO_ACCOUNTS, useCitizen } from "@/lib/citizenContext";
 
 export default function LanguageAndOfflineSettingsScreen() {
@@ -19,6 +19,10 @@ export default function LanguageAndOfflineSettingsScreen() {
     changeLanguage,
     switchDemoAccount,
     syncNow,
+    largeText,
+    highContrast,
+    setLargeText,
+    setHighContrast,
   } = useCitizen();
 
   return (
@@ -124,6 +128,49 @@ export default function LanguageAndOfflineSettingsScreen() {
           <RefreshCw className={`h-4 w-4 ${isSyncing ? "animate-spin" : ""}`} />
           {isSyncing ? "Syncing..." : "Force Sync Offline Drafts"}
         </button>
+      </section>
+
+      {/* Accessibility Controls (WCAG Large Text & High Contrast) */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <Eye className="h-4 w-4 text-teal-600" />
+          Accessibility Display Controls
+        </div>
+        <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
+          <button
+            type="button"
+            aria-pressed={largeText}
+            onClick={() => setLargeText(!largeText)}
+            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition ${
+              largeText
+                ? "border-teal-600 bg-teal-50 font-bold text-teal-950"
+                : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Type className="h-4 w-4 text-teal-700" />
+              Large Text Mode
+            </span>
+            <span>{largeText ? "ON" : "OFF"}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={highContrast}
+            onClick={() => setHighContrast(!highContrast)}
+            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition ${
+              highContrast
+                ? "border-slate-900 bg-slate-900 font-bold text-white"
+                : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Eye className="h-4 w-4" />
+              High Contrast Borders
+            </span>
+            <span>{highContrast ? "ON" : "OFF"}</span>
+          </button>
+        </div>
       </section>
 
       {/* Account Switcher */}

@@ -104,10 +104,13 @@ export default function CitizenHomePage() {
             Citizen Home (5 Screens)
           </h2>
           {user?.role === "citizen" && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+            <Link
+              href="/rewards"
+              className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900 hover:bg-amber-200"
+            >
               <Award className="h-3.5 w-3.5" />
-              {user.reward_points} pts
-            </span>
+              {user.reward_points} pts • Rewards
+            </Link>
           )}
         </div>
 

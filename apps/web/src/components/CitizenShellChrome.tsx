@@ -42,6 +42,12 @@ export function CitizenShellChrome({ children }: { children: React.ReactNode }) 
 
   return (
     <div className="min-h-screen bg-slate-100 pb-24">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-teal-600 focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
+      >
+        Skip to main content
+      </a>
       {/* Top Mobile Shell Header */}
       <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-900 text-white shadow-md">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
@@ -140,15 +146,26 @@ export function CitizenShellChrome({ children }: { children: React.ReactNode }) 
             </strong>{" "}
             • {user?.ward_id || "WARD-JPR-14"}
           </span>
-          <span className="font-medium text-teal-700">
-            {bundle?.language.native_name || "हिन्दी"}
-            {user?.role === "citizen" ? ` • ${user.reward_points} pts` : ` • ${user?.role}`}
+          <span className="flex items-center gap-2 font-medium text-teal-700">
+            <span>{bundle?.language.native_name || "हिन्दी"}</span>
+            {user?.role === "citizen" ? (
+              <Link
+                href="/rewards"
+                className="rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-900 hover:bg-amber-200"
+              >
+                {user.reward_points} pts
+              </Link>
+            ) : (
+              <span>• {user?.role}</span>
+            )}
           </span>
         </div>
       </div>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-3xl px-4 py-4">{children}</main>
+      <main id="main-content" className="mx-auto max-w-3xl px-4 py-4">
+        {children}
+      </main>
 
       {/* Mobile Bottom Navigation */}
       <nav
@@ -163,6 +180,7 @@ export function CitizenShellChrome({ children }: { children: React.ReactNode }) 
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] font-semibold transition ${
                   active ? "text-teal-700" : "text-slate-500 hover:text-slate-900"
                 }`}
